@@ -1,75 +1,96 @@
-# AutoTrigger: advanced guide
+# AutoTrigger: advanced features
 
-Everything the [README](../README.md) leaves out: what each event and action does, how actions run, the command line, and how AutoTrigger works under the hood. How the code is organized: [ARCHITECTURE.md](ARCHITECTURE.md).
+The features beyond the [guide](GUIDE.md), and recipes that combine them. How the code works is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Events and actions
+- [Focus events](#focus-events)
+- [Run program](#run-program)
+- [Close program](#close-program)
+- [Hotkey](#hotkey)
+- [Reference profile](#reference-profile)
+- [How actions run](#how-actions-run)
+- [Restart app](#restart-app)
+- [Wait for it to reopen](#wait-for-it-to-reopen)
+- [Launch button and desktop shortcuts](#launch-button-and-desktop-shortcuts)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Command line](#command-line)
+- [Profile groups](#profile-groups)
+- [Recipes](#recipes)
 
-An application has four events, each with its own list of actions in its profile:
+## Focus events
 
-- **Started** and **Closed**: the program starts and exits.
-- **Gained focus** and **Lost focus**: its window comes to the front, then another one does. Use them to change settings only while you are in the game, and set them back when you switch to another window.
+Besides **Started** and **Closed**, a profile has **Gained focus** and **Lost focus**. They run when the game's window comes to the front, and when another window does. Use them for settings that matter only while playing.
 
-The actions, each with its own delay:
+A change of focus counts once it lasts the **Minimum focus time** set in **Settings**, 300 ms by default, so a quick Alt+Tab runs nothing. For Windows Store apps, AutoTrigger follows the app inside its frame window.
 
-- **Display**: HDR, resolution, refresh rate and, on NVIDIA, color depth, format and range. Works with DSR and DLDSR.
-- **Windows settings**: default audio output and input devices, power plan, and screen saver on or off.
-- **Run program**, with options to hold the next actions until it finishes, to hide the console window of command-line tools and scripts, and not to start a program that is already running.
-- **Close program**: asks a program to close, and can force it after a delay (**Force close after**).
-- **Hotkey**: presses a keyboard shortcut of another app.
-- **Reference profile**: reuses the actions of another profile.
+## Run program
 
-Run program, Close program and Hotkey actions can have a name, shown on the action card and in the log.
+A **Run program** action starts a program, with its **Arguments** if needed.
 
-A profile can be shared by several applications. Each application has its own monitoring switch, and **Pause** in the tray menu stops them all.
+<img src="../images/run-program-action.png" width="49%" alt="Run program action: name, program, arguments, Do not start if already running, and Hold next actions until this program finishes">
+
+For a program that stays open, use **Choose from running programs**; for one that ends by itself, such as a script, use **Browse**. For Windows Store apps and programs that update into a new folder, choose the program again after an update. **Hide console window** hides the window of command-line tools and scripts.
+
+**Hold next actions until this program finishes** makes the next actions wait for the program to exit, 30 s at most by default (**Stop holding after**).
+
+**Do not start if already running** checks only the program, not its arguments. Leave it off when the arguments are a command, such as a game link for a launcher: the launcher is already open, so the command would be skipped.
+
+## Close program
+
+A **Close program** action asks a program to close, as closing its windows would. With **Force close after**, it ends the program if it is still open once the delay is over.
+
+## Hotkey
+
+A **Hotkey** action presses a keyboard shortcut in another app, for example to switch a mode in an overlay or a recording app.
+
+<img src="../images/hotkey-action.png" width="49%" alt="Hotkey action: name and the keyboard shortcut to press">
+
+The keys act like real ones, so the window in front receives them too. One action presses one shortcut. If keys are still held down, such as those of the shortcut that ran the profile, the action waits up to 1 s for their release. Windows blocks keys sent to a program run as administrator, and the log names that program. Nothing confirms that the other app reacted, and some games and anti-cheat systems ignore simulated keys.
+
+## Reference profile
+
+A **Reference profile** action inserts the actions of another profile for the same event, with their delays, as if they were written in its place. A base profile can then hold what many games share. References go 8 levels deep at most, and a profile that would end up running itself is refused.
 
 ## How actions run
 
 <!-- Diagram sources are in docs/diagrams, rendered to images/ with the Mermaid CLI (mmdc), transparent background, scale 2. -->
 
-An event of an application, a keyboard shortcut or a command picks a profile; the actions of that event then run one after the other.
+An event of an application, a keyboard shortcut or a command picks a profile. The actions of that event then run one after the other.
 
-<img src="../images/actions-flow.png" width="516" alt="How actions run: an application event (Started, Closed, Gained focus, Lost focus) or a keyboard shortcut or command line picks a profile; its actions run in order, with a delay before each one, a referenced profile inserted in place, and a Run program action that holds the next actions until it exits">
+<img src="../images/actions-flow.png" width="516" alt="How actions run: an application event, a keyboard shortcut or the command line picks a profile; its actions run in order, with a delay before each one, a referenced profile inserted in place, and a Run program action that holds the next actions until it exits">
 
-When each action starts, with the delay set on each one:
+Each action waits for the previous one to finish, then for its own delay. A delay counts from the end of the previous action, not the start of the event.
 
 <img src="../images/actions-timeline.png" width="800" alt="Timeline: HDR on takes 2 s; a Run program with a 3 s delay starts at 5 s and holds the next actions until it exits at 10 s; a Hotkey with no delay starts at 10 s; a Run program with a 2 s delay starts at 12 s">
 
-- Each action waits for the previous one to finish, then for its own delay: above, Run program starts 3 s after the 2 s display change has ended. With a delay of 0, an action starts as soon as the previous one has finished.
-- **Hold next actions until this program finishes** makes the next actions wait for that program to exit, 30 s at most by default (**Stop holding after**). The delay of the next action then counts from the end of the hold.
-- **Reference profile** inserts the actions of another profile for the same event, with their delays, as if they were written in its place. References can be nested 8 levels deep.
-- When a profile starts, the profiles still running for another application or a keyboard shortcut finish their remaining actions at once, without their delays and holds, then the new profile runs. This waits 10 s at most.
-
-## Full path or file name
-
-Applications are matched by full path. Choose **File name only** when the folder changes over time, such as Game Pass games or programs that update into versioned folders.
+If the game closes before its Started actions are done, the rest are cancelled and Closed runs. When another profile starts, for another game or from a keyboard shortcut, the one still running finishes its actions at once, without delays or holds. The new one waits for it, 10 s at most.
 
 ## Restart app
 
-Some games read HDR or the resolution only when they start. With **Restart app** on in the profile, once its Started actions are done, AutoTrigger closes the program and starts it again with the same arguments, without running its Closed or Started actions again. It is ignored when the profile runs from a keyboard shortcut or the command line, and a program run as administrator cannot be restarted.
+Some games read HDR or the resolution only when they start. Turn on **Restart app** in their profile: once its Started actions are done, AutoTrigger closes the game and starts it again with the same arguments, without running Closed or Started again.
+
+Restart app is ignored when the profile runs from a keyboard shortcut or the command line. A program run as administrator cannot be restarted.
 
 ## Wait for it to reopen
 
-Some launchers close their game and open it again as it starts, which would run its Closed actions while you play. Turn on **Wait for it to reopen** in the application's window, with the number of seconds, from 1 to 60, 30 by default: when the program closes within that time after it was detected, AutoTrigger waits as long for it to come back. If it does, the session goes on, without Closed or a second Started; if not, Closed runs when the wait ends. **Restart app** comes first: a program that it closes is not awaited, and the time counts again from its new start, in case the launcher closes and reopens it too. Pausing monitoring, or turning off the application, during the wait cancels Closed.
+Some launchers close their game and open it again as it starts, which would run Closed while the game is on its way.
+
+Turn on **Wait for it to reopen** in the application's window, and set the time, from 1 to 60 s, 30 s by default. When the game closes within that time after it was detected, AutoTrigger waits as long for it to come back. If it does, the session goes on, without Closed or a second Started. If not, Closed runs when the wait ends.
+
+**Restart app** comes first: a game it closes is not awaited, and the time counts again from the restart. Pausing monitoring or turning off the application during the wait cancels Closed.
 
 ## Launch button and desktop shortcuts
 
-The **Launch button** column, in Applications, sets what the Launch button of the Status page runs: **None**, no button; **Program**, the application's own program; or a profile, whose Started actions run as with its keyboard shortcut. A profile with a **Run program** action can start a game through its launcher. Applications added by hand start with None; imported applications and those of earlier versions start with Program.
+In the application's window, **Launch button** sets what its button on the **Status** page runs: **None**, **Program** for the application's own program, or a profile, whose Started actions run as with its keyboard shortcut. The first [recipe](#recipes) uses it to start a game.
 
-Right-click an application on the Status page, then **Create desktop shortcut**: the shortcut runs what its Launch button runs. For **Program**, it opens the program itself; for a profile, it calls `AutoTrigger.exe /launch`, so choosing another profile later needs no new shortcut. Creating it again replaces it; a shortcut of the same name that runs something else is kept, and the new one gets a number.
+For the same thing on the desktop, right-click the application on the Status page and choose **Create desktop shortcut**. A shortcut for a profile calls AutoTrigger, so choosing another profile later needs no new shortcut. If AutoTrigger moves, create the shortcut again.
 
-A shortcut that runs a profile points to AutoTrigger.exe where it is now. If you move AutoTrigger, create the shortcut again: it replaces the one that no longer works.
+The shortcut uses the program's icon. For another one, such as when the game has no icon but its launcher does, choose **Import...** under **Icon** in the application's window: a PNG, JPEG, BMP or ICO picture, or a program. **Remove** goes back to the program's icon. A shortcut already on the desktop keeps its old icon until it is created again.
 
-## Icons
+## Keyboard shortcuts
 
-An application shows the icon of its program, and so does its desktop shortcut. For another one, such as when the game's program has no icon but its launcher has, choose **Import…** under **Icon** in the application's window: a PNG, JPEG, BMP or ICO picture, or a program, whose icon is taken. A picture that is not square is centered. AutoTrigger keeps its own copy, so the original can be deleted. **Remove** goes back to the program's icon. A shortcut already on the desktop keeps its old icon until it is created again.
+A profile can have two keyboard shortcuts: **Keyboard shortcut (Started)** runs its Started actions, and **Keyboard shortcut (Closed)** its Closed actions. Use Ctrl or Alt, with or without Shift, plus a key; F13 to F24 also work alone. They work from anywhere, even while monitoring is paused, and the Status page lists them.
 
-## Profile groups
-
-Groups only sort the Profiles page: they change nothing in how profiles run. In the **Group** field of a profile, choose **New group…** to create one, or an existing group. The **Group** list above the profiles then shows all profiles, one group, or the profiles without a group; the pencil next to it renames the listed group. A profile added while a group is listed goes into that group, a group disappears with its last profile, and the list opens on the last group chosen.
-
-## Keyboard shortcuts and command line
-
-A profile can have two keyboard shortcuts (Ctrl or Alt, with or without Shift, plus a key; F13 to F24 also work alone): **Keyboard shortcut (Started)** runs its **Started** actions and **Keyboard shortcut (Closed)** its **Closed** actions, from anywhere. They also work while monitoring is paused. The Status page lists them all.
+## Command line
 
 | Command | Result |
 | --- | --- |
@@ -80,36 +101,26 @@ A profile can have two keyboard shortcuts (Ctrl or Alt, with or without Shift, p
 | `AutoTrigger.exe /closed "Name"` | Run the Closed actions of a profile |
 | `AutoTrigger.exe /launch <id>` | Run what the Launch button of an application runs; written by desktop shortcuts |
 
-If AutoTrigger is not running, the command starts it and returns only when AutoTrigger exits. Sent to a running AutoTrigger, it returns 0 on success and 1 on failure. An unknown command returns 2.
+A command sent to a running AutoTrigger returns 0 on success and 1 on failure, and an unknown command returns 2. If AutoTrigger isn't running, the command starts it and returns only when AutoTrigger exits.
 
-## Hotkey limits
+## Profile groups
 
-- One keyboard shortcut per action.
-- The window in front receives the keys too.
-- Windows blocks keys sent to a window run as administrator; the log names that program.
-- If keys are still held down, such as the keyboard shortcut that ran the profile, the action waits up to 1 s for their release.
-- No confirmation that the other program reacted; some games and anti-cheat systems ignore simulated keys.
+Groups only sort the **Profiles** page. In the **Group** field of a profile, choose **New group...** or an existing group. The **Group** list above the profiles then shows all of them, one group, or those without a group, and the pencil next to it renames the group shown. A group disappears with its last profile.
 
-## Moving from AutoActions
+## Recipes
 
-In Settings, **Import from AutoActions**, then pick its `UserSettings.json`. Applications, profiles and displays are replaced; the previous AutoTrigger settings are backed up and AutoActions' file is not changed. The summary lists the programs the imported profiles will start. Quit AutoActions afterwards, or every action runs twice. AutoActions shortcuts and the default profile are not imported; an action type AutoTrigger does not know is kept as an unknown action, which does nothing.
+### Prepare everything before the game starts
 
-## How it works
+Some games read the display settings only as they start. Rather than restarting them, prepare everything first and let a desktop shortcut start the game:
 
-- **Starts**: the process list is read with [`NtQuerySystemInformation`](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntquerysysteminformation) every 500 ms by default (**Start detection interval** in Settings). Process start events require administrator rights (ETW), and WMI checks on a timer too, so AutoTrigger reads the list itself: about 0.06 % of one CPU core while idle. **Closes**: signaled by Windows. **Focus**: a [`WinEvent` hook](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwineventhook); a change must last 300 ms. For Windows Store apps, the app inside the `ApplicationFrameHost` frame is used.
-- **Display**: resolution with [`SetDisplayConfig`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setdisplayconfig) and GPU scaling, HDR with [`DisplayConfigSetDeviceInfo`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-displayconfigsetdeviceinfo), NVIDIA color with [NVAPI](https://docs.nvidia.com/nvapi/). Only what differs is changed, and a failed step undoes the previous ones.
-- **Windows settings** sets the default audio devices and uses [`PowerSetActiveScheme`](https://learn.microsoft.com/windows/win32/api/powersetting/nf-powersetting-powersetactivescheme) for the power plan. An audio device is saved by its Windows id; when a driver update or another USB port gives it a new one, the connected device with the same name is used, if no other device has that name. With two identical devices, only one of them connected, the connected one is used. The screen saver is changed for the current session only, and turned back on when AutoTrigger exits.
-- **Hotkey** uses [`SendInput`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput). Keyboard shortcuts use [`RegisterHotKey`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey). The command line talks to the running AutoTrigger through a local [named pipe](https://learn.microsoft.com/windows/win32/ipc/named-pipes) open to the current user only.
-- **Close program** asks the program's windows to close, its hidden ones when none is visible, as `taskkill` does without `/F`. With **Force close after**, it ends the program once the delay is over.
-- Settings are in `%LOCALAPPDATA%\AutoTrigger\settings.json`, written atomically, and imported icons in its `custom-icons` folder. Start with Windows uses the current user's [`Run` key](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys).
-- **Update check**: one HTTPS request to the [GitHub API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release), shortly after start and then every 4 h by default, reads the number of the latest release. A new version shows as a link at the bottom of the window and a dot on the tray icon. Nothing is downloaded, installed or sent. With **Check for updates** off in Settings, AutoTrigger doesn't use the network.
+1. Create a profile, for example "Game", whose Started actions set the display and the rest. End it with a **Run program** action that starts the game through its launcher, such as `steam.exe` with the game's `steam://rungameid/<id>` link as its **Arguments**.
+2. Create a second profile, for example "Game Close", with only the Closed actions that put everything back.
+3. In the game's application window, choose "Game Close" as its profile and "Game" as its **Launch button**, then create its desktop shortcut.
 
-## Build
+### Share the common actions
 
-Visual Studio 2026 with the **.NET desktop development** workload, from a Developer Command Prompt:
+When many games use the same settings, put them in one base profile, for example "HDR", with its Started and Closed actions. Each game profile then starts with a **Reference profile** action to "HDR", followed by what is specific to that game. A change to the base profile applies to every game.
 
-```
-msbuild AutoTrigger.sln -restore -p:Configuration=Release -p:EnableNETAnalyzers=true -p:AnalysisLevel=latest-recommended -p:AnalysisLevelSecurity=latest-all -p:AnalysisLevelReliability=latest-all
-```
+### A game that its launcher reopens
 
-The program is written to `out\Release`. [WPF UI](https://github.com/lepoco/wpfui) 4.3.0 is downloaded from NuGet on the first build. The tests are written to `out\Tests`: run `AutoTrigger.Tests.exe`, exit code 0 means they all passed. GitHub builds every change with the same command, warnings treated as errors, and runs the tests.
+Some games bought on Steam go through another launcher, such as Ubisoft Connect, which closes the game and opens it again. Turn on **Wait for it to reopen** for that game. The default of 30 s also covers a launcher that has to start first. With **Log level** at **Information**, the log says `not reopened within 30 s` when the wait was too short: then raise the time, up to 60 s.

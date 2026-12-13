@@ -1,6 +1,6 @@
 # AutoTrigger architecture
 
-How the code is organized, for anyone who maintains it. Comments in the code explain why, not what: Windows and WPF constraints, engine decisions and traps. Names, tests and this page carry the rest.
+How the code is organized and how to build it, for anyone who maintains it. Comments in the code explain why, not what: Windows and WPF constraints, engine decisions and traps. Names, tests and this page carry the rest.
 
 ## Projects
 
@@ -31,11 +31,25 @@ Rules that keep this safe:
 
 ## From a process to an action
 
-1. **Detection** (`TriggerEngine`): the process list is read every `StartPollMs`, 500 ms by default (polling is deliberate, see [How it works](ADVANCED.md#how-it-works)); a new process is matched against the applications by path or file name and fires *Started*. Its exit is signaled by Windows and fires *Closed*. Focus (`TriggerEngine.Focus`) comes from a WinEvent hook and must stay 300 ms; for Windows Store apps, the app inside the `ApplicationFrameHost` frame is used. *Restart app* is in `TriggerEngine.Restart`; *Wait for it to reopen*, which holds *Closed* for a program that closes soon after it was detected or restarted, in `TriggerEngine.Reopen`.
+1. **Detection** (`TriggerEngine`): the process list is read every `StartPollMs`, 500 ms by default (polling is deliberate, see [How it works](#how-it-works)); a new process is matched against the applications by path or file name and fires *Started*. Its exit is signaled by Windows and fires *Closed*. Focus (`TriggerEngine.Focus`) comes from a WinEvent hook and must last 300 ms; for Windows Store apps, the app inside the `ApplicationFrameHost` frame is used. *Restart app* is in `TriggerEngine.Restart`; *Wait for it to reopen*, which holds *Closed* for a program that closes soon after it was detected or restarted, in `TriggerEngine.Reopen`.
 2. **Plan** (`PlanBuilder`): the profile's actions for the event, with *Reference profile* inlined (8 levels at most, loops refused).
 3. **Run** (`EventRun`): actions start one after the other; a delay counts from the end of the previous action; *Hold next* waits for the program to end, up to its cap.
 4. **Newest takes over** (`TriggerEngine.Runs`): a new run with actions fast-tracks the runs of other applications and of keyboard shortcuts (remaining actions at once, holds released) and waits for them, 10 s at most.
 5. **On demand**: a keyboard shortcut, `/started` or `/closed` runs the *Started* or *Closed* actions of a profile, also while monitoring is paused. The Launch button of the Status page, or `/launch` from a desktop shortcut, runs the *Started* actions of the profile chosen in *Launch button*, or starts the application's program.
+
+## How it works
+
+**Starts.** The process list is read with [`NtQuerySystemInformation`](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntquerysysteminformation). Process start events need administrator rights (ETW), and WMI checks on a timer too, so reading the list directly is the lightest choice: about 0.06% of one CPU core while idle. Focus uses a [`WinEvent` hook](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwineventhook).
+
+**Display.** The resolution is set with [`SetDisplayConfig`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setdisplayconfig) and GPU scaling, HDR with [`DisplayConfigSetDeviceInfo`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-displayconfigsetdeviceinfo), and NVIDIA color with [NVAPI](https://docs.nvidia.com/nvapi/). Only what differs is changed, and a failed step undoes the previous ones. The refresh rates offered are read through DXGI at the resolution of the signal: at start, after each display change, every 5 s while Status or Displays is shown, and on Refresh.
+
+**Windows settings.** The power plan uses [`PowerSetActiveScheme`](https://learn.microsoft.com/windows/win32/api/powersetting/nf-powersetting-powersetactivescheme). An audio device is saved by its Windows ID. When it gets a new one, the connected device with the same name is used, if no other device has that name; of two identical devices, the connected one is used. The screen saver is changed for the current session only.
+
+**Keys and commands.** Hotkey actions use [`SendInput`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput), and keyboard shortcuts [`RegisterHotKey`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey). The command line uses a [named pipe](https://learn.microsoft.com/windows/win32/ipc/named-pipes) (see [Command line](#command-line)).
+
+**Close program** asks the program's windows to close, its hidden ones when none is visible, as `taskkill` does without `/F`.
+
+**Start with Windows** uses the current user's [`Run` key](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys). The update check reads the number of the latest release from the [GitHub API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release), shortly after start and then every 4 h by default.
 
 ## User interface
 
@@ -51,10 +65,10 @@ The window, pages and dialogs are built in C#, without XAML, on WPF UI. The whol
 ## Settings
 
 - `%LOCALAPPDATA%\AutoTrigger\settings.json`, saved 500 ms after a change through a temporary file and `File.Replace`.
-- Imported icons (`CustomIconStore`) are in `custom-icons`, apart from the icon cache, which earlier versions clean. Each is an .ico of PNG images named after the application id and a hash of its content: a new icon gets a new path, since Windows keeps shortcut icons by path. `customIcon` in the application says one exists. The window writes it when the application is saved, so Cancel changes nothing.
+- Imported icons (`CustomIconStore`) are in `custom-icons`, apart from the icon cache, which earlier versions clean. Each is an .ico of PNG images named after the application ID and a hash of its content: a new icon gets a new path, since Windows keeps shortcut icons by path. `customIcon` in the application says one exists. The window writes it when the application is saved, so Cancel changes nothing.
 - The window edits `SettingsController.Current`; the engine receives a copy 300 ms after the last change.
 - Unknown action types are kept unchanged, but not run. Older types (`audio`, `powerPlan`, `screenSaver`) are read as `windowsSettings`.
-- Reading settings.json (`SettingsJson.Reader`): a value that is there but cannot be used takes its default and is logged as an error with its place in the file, since the setting asked for is not applied; so is an unknown action type. A missing value is not an error: earlier versions did not write every key. A warning means everything was applied but is worth knowing, such as a file from a newer version or a duplicate id that got a new one.
+- Reading settings.json (`SettingsJson.Reader`): a value that is there but cannot be used takes its default and is logged as an error with its place in the file, since the setting asked for is not applied; so is an unknown action type. A missing value is not an error: earlier versions did not write every key. A warning means everything was applied but is worth knowing, such as a file from a newer version or a duplicate ID that got a new one.
 - A profile group is only a name (`group` of each profile, `ProfileGroups`): it exists while one profile has it, and two names that differ only by case are one group. The engine never reads it. The group listed by the Profiles page is saved with the window size (`profileFilter`, `profileGroup`).
 - A file that cannot be parsed is set aside and AutoTrigger starts empty. A file that cannot be opened, or set aside, is never written over.
 - At start, only the 3 most recent copies of each kind are kept (`settings.before-import-*`, `settings.invalid-*`), and cached icons of programs no longer listed are removed, as are imported icons of applications no longer listed.
@@ -65,7 +79,7 @@ The window, pages and dialogs are built in C#, without XAML, on WPF UI. The whol
 - The other files of `lang` translate the same keys. A text that is missing, empty, unknown or without the same placeholders as English is left out, and English is shown instead.
 - The language is read once at start: the setting (`language` in settings.json), otherwise the Windows display language, otherwise English. A file of the same name in `%LOCALAPPDATA%\AutoTrigger` replaces texts of the built-in one, so translators see their changes without building; the log says what was used or left out.
 - A message the engine or the settings code shows to the user is a `Note`: the window renders it in the active language, the log in English. The log is written in English; only error details that come from Windows or .NET (an exception message) can be in the language of Windows or of the window.
-- Layouts never assume the English width: label columns size to their longest label, a control in Settings moves under its label when there is no room beside it, and a text that still does not fit ends with an ellipsis and shows in full in its tooltip (`CutText`), choices of a combo box included. `"language": "pseudo"` in settings.json shows every text accented and 40 % longer, to find texts that are cut or not translated.
+- Layouts never assume the English width: label columns size to their longest label, a control in Settings moves under its label when there is no room beside it, and a text that still does not fit ends with an ellipsis and shows in full in its tooltip (`CutText`), choices of a combo box included. `"language": "pseudo"` in settings.json shows every text accented and 40% longer, to find texts that are cut or not translated.
 - Changing the language restarts AutoTrigger: the new process gets `/restarted <pid>`, waits for the old one to close, then opens on Settings.
 - Translators work only in `lang`: see [TRANSLATING.md](TRANSLATING.md).
 
@@ -73,14 +87,24 @@ The window, pages and dialogs are built in C#, without XAML, on WPF UI. The whol
 
 A second `AutoTrigger.exe` with `/pause`, `/resume`, `/toggle`, `/started "Name"`, `/closed "Name"` or `/launch <application id>` sends one line through the named pipe `AutoTrigger.7f3c1d2e.Commands.<session>` and waits for one line back. The pipe is local and open to the current user only. The server keeps a single instance for the whole session, so no other program can take the name. It drops a silent client after 5 s and answers within 10 s.
 
+## Build
+
+Use Visual Studio 2026 with the **.NET desktop development** workload. From a Developer Command Prompt:
+
+```
+msbuild AutoTrigger.sln -restore -p:Configuration=Release -p:EnableNETAnalyzers=true -p:AnalysisLevel=latest-recommended -p:AnalysisLevelSecurity=latest-all -p:AnalysisLevelReliability=latest-all
+```
+
+The program is written to `out\Release`. [WPF UI](https://github.com/lepoco/wpfui) 4.3.0 comes from NuGet on the first build. The tests are written to `out\Tests`: run `AutoTrigger.Tests.exe`, where exit code 0 means they all passed. GitHub builds every change with the same command, warnings treated as errors, and runs the tests.
+
 ## Tests
 
-`AutoTrigger.Tests.exe` runs the engine against fakes (process list, scheduler, foreground window, hardware) and checks settings JSON (including files written by earlier versions), display change order, keyboard shortcut rules and the command line through a private pipe. GitHub Actions builds and runs it on every push.
+`AutoTrigger.Tests.exe` runs the engine against fakes (process list, scheduler, foreground window, hardware) and checks settings JSON (including files written by earlier versions), display change order, keyboard shortcut rules and the command line through a private pipe.
 
 ## Conventions
 
 - Texts of the window are in `lang/en.json`, read through `Texts`; nothing shown in the window is written in the code. Log messages are written where they are produced, in English.
 - Log levels: an error when something asked for is not applied or not done (a setting, an action, a click); a warning when everything was applied but something is worth knowing (the nearest mode, a file from a newer version); Detailed for the steps, and for a skip that had nothing to do (`ActionOutcome.SkipQuietly`). A problem known when the settings are loaded is logged once, at load; a problem while running is logged each time, since the situation can change.
 - Windows 11 conventions for controls, wording and spacing.
-- No administrator rights. The only network access is `UpdateCheck`: one HTTPS GET to the GitHub API, no redirect, size and time limits, turned off in Settings. The release page it opens is built from the checked version, never taken from the response.
+- No administrator rights. The only network access is `UpdateCheck`: one HTTPS GET to the GitHub API, no redirect, size and time limits, and it can be turned off in Settings. The release page it opens is built from the checked version, never taken from the response.
 - Errors: `catch (Exception)` only where an exception must never escape (window procedures, background threads, actions, startup and exit) or around drivers, COM and third-party code (WPF UI, GDI+), whose exceptions are not documented. Everywhere else, only the documented exceptions are caught. Caught failures are logged, unless a fallback is the expected outcome.
