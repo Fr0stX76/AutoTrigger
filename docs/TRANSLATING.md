@@ -81,6 +81,7 @@ Delete the file when your correction is part of a release.
 | `ProfileNone`, `ArgumentsNone` | No profile for an application; no arguments for a program. |
 | `SkipIfRunningHint` | Run program window, under `SkipIfRunning` while it is on. It names the button `ChooseRunning`: use the same words, quoted the way your language quotes a setting in `ImportAutoStart`. |
 | `SkipIfRunningArguments` | Run program window, under the arguments while `SkipIfRunning` is on: a program already running does not get them. The arguments are the unnamed subject. It names `SkipIfRunning`: use the same words, quoted as in `SkipIfRunningHint`. |
+| `WaitForReopen`, `WaitForReopenHint` | Application window: `WaitForReopen` labels a switch followed by a number of seconds; the hint is always shown under them. It names the event `EventClosed`: use the same words, quoted as in `SkipIfRunningHint`. |
 | `...Unchanged`, `HdrChoiceOn`, `HdrChoiceOff`, `ScreenSaverChoiceOn`, `ScreenSaverChoiceOff` | Choices in an action, for the setting named by the key. In languages with genders, they agree with that setting. |
 | `DisplayHdrOn`, `DisplayHdrOffSupported`, `DisplayHdrNotSupported` | Displays page, HDR state of a display. |
 | `PrimaryShort`, `DefaultShort`, `ActiveShort` | Lower case, after the name of a display, an audio device or a power plan. |

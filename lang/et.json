@@ -83,6 +83,8 @@
   "RecognizeBy": "Tuvastusviis",
   "FullPath": "Täielik tee",
   "FileNameOnly": "Ainult failinimi",
+  "WaitForReopen": "Oota uuesti avamist",
+  "WaitForReopenHint": "Mängudele, mis käivitumisel sulguvad ja uuesti avanevad. Kui programm sulgub selle aja jooksul pärast tuvastamist, ootab AutoTrigger enne „Suletud“ käivitamist selle tagasitulekut.",
   "ErrorFileMissing": "Seda faili pole olemas.",
   "RunningPrograms": "Töötavad programmid",
   "ChooseRunning": "Vali töötavate programmide hulgast",

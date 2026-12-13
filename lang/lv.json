@@ -83,6 +83,8 @@
   "RecognizeBy": "Atpazīšanas veids",
   "FullPath": "Pilns ceļš",
   "FileNameOnly": "Tikai faila nosaukums",
+  "WaitForReopen": "Gaidīt atkārtotu atvēršanu",
+  "WaitForReopenHint": "Spēlēm, kas palaišanas laikā aizveras un atveras no jauna. Ja programma aizveras šajā laikā pēc tās noteikšanas, AutoTrigger gaida tās atgriešanos, pirms izpilda “Aizvērts”.",
   "ErrorFileMissing": "Šis fails nepastāv.",
   "RunningPrograms": "Palaistās programmas",
   "ChooseRunning": "Izvēlēties no palaistajām programmām",

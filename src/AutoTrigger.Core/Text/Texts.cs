@@ -103,6 +103,8 @@ namespace AutoTrigger.Core.Text
         public static string RecognizeBy => Get(nameof(RecognizeBy));
         public static string FullPath => Get(nameof(FullPath));
         public static string FileNameOnly => Get(nameof(FileNameOnly));
+        public static string WaitForReopen => Get(nameof(WaitForReopen));
+        public static string WaitForReopenHint => Get(nameof(WaitForReopenHint));
         public static string ErrorFileMissing => Get(nameof(ErrorFileMissing));
         public static string RunningPrograms => Get(nameof(RunningPrograms));
         public static string ChooseRunning => Get(nameof(ChooseRunning));

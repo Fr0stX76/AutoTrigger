@@ -83,6 +83,8 @@
   "RecognizeBy": "Kenali berdasarkan",
   "FullPath": "Jalur lengkap",
   "FileNameOnly": "Nama file saja",
+  "WaitForReopen": "Tunggu dibuka kembali",
+  "WaitForReopenHint": "Untuk game yang tertutup lalu terbuka kembali saat dimulai. Jika program tertutup dalam waktu ini setelah terdeteksi, AutoTrigger menunggu program kembali sebelum menjalankan “Ditutup”.",
   "ErrorFileMissing": "File ini tidak ada.",
   "RunningPrograms": "Program yang sedang berjalan",
   "ChooseRunning": "Pilih dari program yang sedang berjalan",

@@ -83,6 +83,8 @@
   "RecognizeBy": "Reconeix per",
   "FullPath": "Camí complet",
   "FileNameOnly": "Només el nom del fitxer",
+  "WaitForReopen": "Espera que es torni a obrir",
+  "WaitForReopenHint": "Per a jocs que es tanquen i es tornen a obrir en iniciar-se. Si el programa es tanca dins d'aquest temps després de detectar-lo, AutoTrigger espera que torni abans d'executar «Tancat».",
   "ErrorFileMissing": "Aquest fitxer no existeix.",
   "RunningPrograms": "Programes en execució",
   "ChooseRunning": "Tria entre els programes en execució",

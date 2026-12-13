@@ -63,7 +63,7 @@ namespace AutoTrigger
             AppEntry app = _settings.FindApplication(appId);
             if (app == null)
             {
-                Log.Warning($"Command line: no application with id {appId:D}");
+                Log.Error($"Command line: no application with id {appId:D}");
                 done?.Invoke(false);
                 return;
             }

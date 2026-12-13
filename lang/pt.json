@@ -83,6 +83,8 @@
   "RecognizeBy": "Reconhecer por",
   "FullPath": "Caminho completo",
   "FileNameOnly": "Somente o nome do arquivo",
+  "WaitForReopen": "Aguardar a reabertura",
+  "WaitForReopenHint": "Para jogos que fecham e reabrem ao iniciar. Se o programa fechar dentro deste tempo após ser detectado, o AutoTrigger aguarda o seu retorno antes de executar “Fechado”.",
   "ErrorFileMissing": "Este arquivo não existe.",
   "RunningPrograms": "Programas em execução",
   "ChooseRunning": "Escolher entre os programas em execução",

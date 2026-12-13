@@ -33,7 +33,7 @@ namespace AutoTrigger.Ui
             }
             catch (Exception ex) when (AppIcons.IsImageError(ex))
             {
-                Log.Warning($"Icon not imported from {path}: {ex.Message}");
+                Log.Error($"Icon not imported from {path}: {ex.Message}");
                 return null;
             }
         }
@@ -49,7 +49,7 @@ namespace AutoTrigger.Ui
             var info = new FileInfo(path);
             if (info.Length == 0 || info.Length > MaxFileBytes)
             {
-                Log.Warning($"Icon not imported from {path}: {info.Length} bytes");
+                Log.Error($"Icon not imported from {path}: {info.Length} bytes");
                 return null;
             }
             return Decode(File.ReadAllBytes(path), ico);

@@ -78,7 +78,7 @@ namespace AutoTrigger.Ui
                 _menu = Win32.CreatePopupMenu();
                 if (_menu == IntPtr.Zero || !Build())
                 {
-                    Log.Warning("The tray menu could not be prepared");
+                    Log.Error("The tray menu could not be prepared");
                     return TrayCommand.None;
                 }
 
@@ -90,7 +90,7 @@ namespace AutoTrigger.Ui
                 // TrackPopupMenu needs its owner in the foreground, or the menu stays open when clicking elsewhere.
                 if (!Win32.SetForegroundWindow(owner))
                 {
-                    Log.Warning("The tray menu did not get the focus; not shown");
+                    Log.Error("The tray menu did not get the focus; not shown");
                     return TrayCommand.None;
                 }
 

@@ -75,8 +75,9 @@ namespace AutoTrigger.Tests
                 + "{\"type\":\"screenSaver\",\"delayMs\":0,\"on\":false}"
                 + "],\"onClose\":[{\"type\":\"screenSaver\",\"delayMs\":0,\"on\":true}],\"onFocus\":[],\"onBlur\":[]}]}";
             var warnings = new List<string>();
-            AppSettings s = SettingsJson.Read(JsonValue.Parse(json), warnings);
-            Eq(0, warnings.Count, "older types read without warnings");
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(json), warnings, errors);
+            Eq(0, warnings.Count + errors.Count, "older types read without warnings or errors: " + string.Join(" | ", errors));
             List<ProfileAction> start = s.Profiles[0].OnStart;
             Check(start.All(a => a is WindowsSettingsAction), "older types become Windows settings");
 

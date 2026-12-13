@@ -83,6 +83,8 @@
   "RecognizeBy": "識別方式",
   "FullPath": "完整路徑",
   "FileNameOnly": "僅檔案名稱",
+  "WaitForReopen": "等待重新開啟",
+  "WaitForReopenHint": "適用於啟動時會關閉再重新開啟的遊戲。如果程式在偵測到後的這段時間內關閉，AutoTrigger 會先等待它返回，再執行「關閉時」。",
   "ErrorFileMissing": "此檔案不存在。",
   "RunningPrograms": "執行中的程式",
   "ChooseRunning": "從執行中的程式選擇",

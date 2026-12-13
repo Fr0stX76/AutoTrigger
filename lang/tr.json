@@ -83,6 +83,8 @@
   "RecognizeBy": "Tanıma ölçütü",
   "FullPath": "Tam yol",
   "FileNameOnly": "Yalnızca dosya adı",
+  "WaitForReopen": "Yeniden açılmasını bekle",
+  "WaitForReopenHint": "Başlarken kapanıp yeniden açılan oyunlar içindir. Program algılandıktan sonra bu süre içinde kapanırsa AutoTrigger, “Kapatıldı” eylemlerini çalıştırmadan önce geri gelmesini bekler.",
   "ErrorFileMissing": "Bu dosya yok.",
   "RunningPrograms": "Çalışan programlar",
   "ChooseRunning": "Çalışan programlardan seç",

@@ -83,6 +83,8 @@
   "RecognizeBy": "Tunnistustapa",
   "FullPath": "Koko polku",
   "FileNameOnly": "Vain tiedostonimi",
+  "WaitForReopen": "Odota uudelleenavausta",
+  "WaitForReopenHint": "Peleille, jotka sulkeutuvat ja avautuvat uudelleen käynnistyessään. Jos ohjelma sulkeutuu tämän ajan kuluessa havaitsemisesta, AutoTrigger odottaa sen paluuta ennen ”Suljettu”-toimintojen suorittamista.",
   "ErrorFileMissing": "Tätä tiedostoa ei ole.",
   "RunningPrograms": "Käynnissä olevat ohjelmat",
   "ChooseRunning": "Valitse käynnissä olevista ohjelmista",

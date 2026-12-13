@@ -15,8 +15,10 @@ namespace AutoTrigger.Tests
         private static void SettingsFrom120()
         {
             var warnings = new List<string>();
-            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version120), warnings);
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version120), warnings, errors);
             Eq(0, warnings.Count, "1.2.0 file: read without warnings: " + string.Join(" | ", warnings));
+            Eq(0, errors.Count, "1.2.0 file: read without errors: " + string.Join(" | ", errors));
 
             Check(s.StartMinimized && s.CloseToTray && s.MonitoringPaused, "1.2.0 file: switches kept");
             Eq(ThemeMode.Dark, s.Theme, "1.2.0 file: theme kept");
@@ -67,8 +69,10 @@ namespace AutoTrigger.Tests
         private static void SettingsFrom130()
         {
             var warnings = new List<string>();
-            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version130), warnings);
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version130), warnings, errors);
             Eq(0, warnings.Count, "1.3.0 file: read without warnings: " + string.Join(" | ", warnings));
+            Eq(0, errors.Count, "1.3.0 file: read without errors: " + string.Join(" | ", errors));
             Check(!s.CheckForUpdates, "1.3.0 file: update check switch kept");
             Eq(12, s.UpdateCheckHours, "1.3.0 file: update check interval kept");
             Eq(3, s.Applications.Count, "1.3.0 file: applications kept");
@@ -83,8 +87,10 @@ namespace AutoTrigger.Tests
         private static void SettingsFrom140()
         {
             var warnings = new List<string>();
-            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version140), warnings);
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version140), warnings, errors);
             Eq(0, warnings.Count, "1.4.0 file: read without warnings: " + string.Join(" | ", warnings));
+            Eq(0, errors.Count, "1.4.0 file: read without errors: " + string.Join(" | ", errors));
             Eq(string.Empty, s.Language, "1.4.0 file: Windows language");
             Profile vrr = s.Profiles.First(p => p.Name == "VRR");
             RunProgramAction run = vrr.OnStart.OfType<RunProgramAction>().Single();
@@ -97,8 +103,10 @@ namespace AutoTrigger.Tests
         private static void SettingsFrom150()
         {
             var warnings = new List<string>();
-            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version150), warnings);
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version150), warnings, errors);
             Eq(0, warnings.Count, "1.5.0 file: read without warnings: " + string.Join(" | ", warnings));
+            Eq(0, errors.Count, "1.5.0 file: read without errors: " + string.Join(" | ", errors));
             Eq("fr", s.Language, "1.5.0 file: language kept");
             Eq(3, s.Applications.Count, "1.5.0 file: applications kept");
             Check(s.Applications.All(a => a.Launch == LaunchKind.Program && a.LaunchProfileId == Guid.Empty),
@@ -118,8 +126,9 @@ namespace AutoTrigger.Tests
             AppEntry program = AddApp(s, "Game", "D:\\Games\\game.exe", null);
 
             var warnings = new List<string>();
-            AppSettings read = SettingsJson.Read(SettingsJson.Write(s), warnings);
-            Eq(0, warnings.Count, "round trip: no warnings");
+            var errors = new List<string>();
+            AppSettings read = SettingsJson.Read(SettingsJson.Write(s), warnings, errors);
+            Eq(0, warnings.Count + errors.Count, "round trip: no warnings or errors");
             Eq(LaunchKind.None, read.FindApplication(none.Id).Launch, "round trip: None kept");
             Check(read.FindApplication(game.Id).Launch == LaunchKind.Profile && read.FindApplication(game.Id).LaunchProfileId == eden.Id,
                 "round trip: launch profile kept");
@@ -132,11 +141,12 @@ namespace AutoTrigger.Tests
 
             game.LaunchProfileId = Guid.NewGuid();
             warnings.Clear();
-            AppSettings broken = SettingsJson.Read(SettingsJson.Write(s), warnings);
+            AppSettings broken = SettingsJson.Read(SettingsJson.Write(s), warnings, errors);
             game.LaunchProfileId = eden.Id;
             Check(broken.FindApplication(game.Id).Launch == LaunchKind.None && broken.FindApplication(game.Id).LaunchProfileId == Guid.Empty,
                 "missing launch profile: launches nothing");
-            Check(warnings.Count == 1 && warnings[0].Contains("Metroid Dread"), "missing launch profile: one warning: " + string.Join(" | ", warnings));
+            Check(errors.Count == 1 && errors[0].Contains("Metroid Dread") && warnings.Count == 0,
+                "missing launch profile: one error, since the launch asked for is not applied: " + string.Join(" | ", errors));
 
             string text = SettingsJson.Write(s).ToJson();
             AppSettings odd = SettingsJson.Read(JsonValue.Parse(text.Replace("\"launch\": \"none\"", "\"launch\": \"rocket\"")), new List<string>());

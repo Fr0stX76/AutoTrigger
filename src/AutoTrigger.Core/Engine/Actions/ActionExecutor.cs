@@ -52,9 +52,9 @@ namespace AutoTrigger.Core.Engine
                 case PressHotkeyAction keys:
                     return Safe(InOrder(() => PressHotkey(keys)));
                 case IncludeProfileAction _:
-                    return Task.FromResult(ActionOutcome.Skip("'Reference profile' is resolved before the actions run"));
+                    return Task.FromResult(ActionOutcome.SkipQuietly("'Reference profile' is resolved before the actions run"));
                 case UnknownAction unknown:
-                    return Task.FromResult(ActionOutcome.Skip($"unknown action type '{unknown.TypeName}'"));
+                    return Task.FromResult(ActionOutcome.SkipQuietly($"unknown action type '{unknown.TypeName}'"));
                 default:
                     if (action.IsHardwareChange)
                         return Safe(Task.Run(() => HardwareAsync(action)));

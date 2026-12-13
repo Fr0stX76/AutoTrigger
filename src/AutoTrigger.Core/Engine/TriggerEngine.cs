@@ -115,7 +115,11 @@ namespace AutoTrigger.Core.Engine
                 _focusTimer?.Dispose();
                 _focusTimer = null;
                 foreach (AppState app in _apps.Values)
+                {
                     CancelRuns(app, true, "monitoring paused");
+                    if (StopReopenWait(app))
+                        Log.Info($"{app.Name}: monitoring paused while waiting for it to reopen; Closed is not run");
+                }
                 Log.Info("Monitoring paused");
             }
             else
@@ -147,9 +151,13 @@ namespace AutoTrigger.Core.Engine
             {
                 AppEntry entry = settings.FindApplication(app.Entry.Id);
                 if (entry == null)
+                {
                     DropApp(app);
-                else
-                    app.Entry = entry;
+                    continue;
+                }
+                app.Entry = entry;
+                if (!entry.Enabled && StopReopenWait(app))
+                    Log.Info($"{app.Name}: turned off while waiting for it to reopen; Closed is not run");
             }
 
             foreach (KnownProcess known in _known.Values.ToList())
@@ -193,6 +201,7 @@ namespace AutoTrigger.Core.Engine
             {
                 CancelRuns(app, true, "AutoTrigger is closing");
                 EndRestart(app);
+                StopReopenWait(app);
                 foreach (TrackedProcess p in app.Processes.Values)
                     p.Watch?.Dispose();
                 app.Processes.Clear();
@@ -375,7 +384,15 @@ namespace AutoTrigger.Core.Engine
             {
                 Log.Info($"{app.Name}: Restart app, running again, pid {tracked.Pid}");
                 EndRestart(app);
+                // A launcher may close and reopen a game started without it, as at its first start.
+                app.StartedAtMs = _scheduler.NowMs;
                 Publish();
+                return;
+            }
+
+            if (app.ReopenWait != null)
+            {
+                Reopened(app, known.Path, tracked.Pid);
                 return;
             }
 
@@ -395,6 +412,7 @@ namespace AutoTrigger.Core.Engine
             app.RestartDone = false;
             app.LaunchPath = known.Path;
             app.LaunchPid = tracked.Pid;
+            app.StartedAtMs = _scheduler.NowMs;
             _lastStarted = app;
             Fire(app, EventKind.Started, $", pid {tracked.Pid}{SeenAfter(tracked.CreationTime)}");
         }
@@ -449,6 +467,10 @@ namespace AutoTrigger.Core.Engine
             {
                 Log.Info($"{app.Name} closed while monitoring is paused: no actions");
             }
+            else if (ClosedSoon(app, out long afterMs))
+            {
+                BeginReopenWait(app, afterMs);
+            }
             else
             {
                 Fire(app, EventKind.Closed, string.Empty);
@@ -489,6 +511,7 @@ namespace AutoTrigger.Core.Engine
         {
             CancelRuns(app, true, "application removed");
             EndRestart(app);
+            StopReopenWait(app);
             foreach (TrackedProcess p in app.Processes.Values)
                 p.Watch?.Dispose();
             app.Processes.Clear();
@@ -602,7 +625,8 @@ namespace AutoTrigger.Core.Engine
             }
         }
 
-        private static bool IsShown(AppState app) => !app.Ignored && (app.Processes.Count > 0 || app.Restart != null);
+        private static bool IsShown(AppState app) =>
+            !app.Ignored && (app.Processes.Count > 0 || app.Restart != null || app.ReopenWait != null);
 
         private sealed class AppState
         {
@@ -616,6 +640,8 @@ namespace AutoTrigger.Core.Engine
             public string LaunchPath;
             public int LaunchPid;
             public string LaunchArgs;
+            public long StartedAtMs;
+            public IDisposable ReopenWait;
 
             public string Name => string.IsNullOrWhiteSpace(Entry.Name) ? Entry.FileName : Entry.Name;
         }

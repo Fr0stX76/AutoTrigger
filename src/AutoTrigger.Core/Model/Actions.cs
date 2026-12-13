@@ -43,6 +43,8 @@ namespace AutoTrigger.Core.Model
     {
         public const string TypeName = "runProgram";
         public const int DefaultHoldCapSec = 30;
+        public const int MinHoldCapSec = 1;
+        public const int MaxHoldCapSec = 3600;
 
         private int _holdCapSec = DefaultHoldCapSec;
 
@@ -61,7 +63,7 @@ namespace AutoTrigger.Core.Model
         public int HoldCapSec
         {
             get => _holdCapSec;
-            set => _holdCapSec = Math.Max(1, Math.Min(3600, value));
+            set => _holdCapSec = Math.Max(MinHoldCapSec, Math.Min(MaxHoldCapSec, value));
         }
 
         public override bool CanBeNamed => true;
@@ -88,6 +90,7 @@ namespace AutoTrigger.Core.Model
     {
         public const string TypeName = "closeProgram";
         public const int DefaultForceAfterSec = 5;
+        public const int MaxForceAfterSec = 600;
 
         private int _forceAfterSec = DefaultForceAfterSec;
 
@@ -100,7 +103,7 @@ namespace AutoTrigger.Core.Model
         public int ForceAfterSec
         {
             get => _forceAfterSec;
-            set => _forceAfterSec = Math.Max(0, Math.Min(600, value));
+            set => _forceAfterSec = Math.Max(0, Math.Min(MaxForceAfterSec, value));
         }
 
         public override bool CanBeNamed => true;

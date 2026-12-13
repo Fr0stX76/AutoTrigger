@@ -167,7 +167,11 @@ namespace AutoTrigger.Core.Engine
                     Log.Error(head + "failed, " + outcome.Message + tail);
                     break;
                 case ActionResult.Skipped:
-                    Log.Warning(head + "skipped, " + outcome.Message + tail);
+                    // A skip leaves something asked for undone, unless there was nothing to do.
+                    if (outcome.Quiet)
+                        Log.Detailed(head + "skipped, " + outcome.Message + tail);
+                    else
+                        Log.Error(head + "skipped, " + outcome.Message + tail);
                     break;
                 case ActionResult.Cancelled:
                     Log.Info(head + "cancelled, " + outcome.Message + tail);
@@ -187,7 +191,7 @@ namespace AutoTrigger.Core.Engine
                 if (exited == null)
                 {
                     if (outcome.Result == ActionResult.Succeeded)
-                        Log.Warning($"{_prefix} {Describe(planned)}: no process to wait for; the next actions are not held");
+                        Log.Error($"{_prefix} {Describe(planned)}: no process to wait for; the next actions are not held");
                     ReleaseHold(planned, 0, false);
                 }
                 else if (exited.IsCompleted)

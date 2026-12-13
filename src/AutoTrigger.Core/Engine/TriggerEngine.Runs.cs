@@ -45,7 +45,7 @@ namespace AutoTrigger.Core.Engine
                 .Where(p => string.Equals((p.Name ?? string.Empty).Trim(), wanted, StringComparison.OrdinalIgnoreCase))
                 .ToList();
             if (matches.Count == 0)
-                Log.Warning($"No profile named '{wanted}'");
+                Log.Error($"No profile named '{wanted}'");
             else if (matches.Count > 1)
                 Log.Warning($"{matches.Count} profiles are named '{wanted}'; the first one in the list is used");
             return matches.FirstOrDefault();

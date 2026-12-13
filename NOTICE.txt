@@ -1,5 +1,5 @@
 ﻿AutoTrigger
-Copyright © 2026 Fr0stX76
+Copyright (c) 2026 Fr0stX76
 Licensed under the MIT License. See LICENSE.
 
 NOT AFFILIATED WITH NVIDIA
@@ -31,6 +31,8 @@ System.Runtime.CompilerServices.Unsafe packages, included with AutoTrigger
 as separate DLL files. The MIT license below applies to these packages.
 
 Copyright (c) .NET Foundation and Contributors.
+
+Official project: https://github.com/dotnet/maintenance-packages
 
 THIRD-PARTY COMPONENTS: NVIDIA NVAPI
 

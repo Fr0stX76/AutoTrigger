@@ -9,6 +9,7 @@ using AutoTrigger.Core.Logging;
 using AutoTrigger.Core.Model;
 using AutoTrigger.Core.Text;
 using Microsoft.Win32;
+using ToggleSwitch = Wpf.Ui.Controls.ToggleSwitch;
 using UiButton = Wpf.Ui.Controls.Button;
 using UiTextBox = Wpf.Ui.Controls.TextBox;
 
@@ -24,6 +25,7 @@ namespace AutoTrigger.Ui
         private readonly AppIconBox _icon = new AppIconBox(44, 8);
         private readonly RadioButton _byPath;
         private readonly RadioButton _byName;
+        private readonly ToggleSwitch _waitForReopen;
         private readonly TextBlock _error = ErrorLine();
         private readonly TextBlock _iconError = ErrorLine();
         private readonly TextBlock _iconHint;
@@ -32,6 +34,7 @@ namespace AutoTrigger.Ui
         private string _launch;
         private string _autoName = string.Empty;
         private string _iconPath = string.Empty;
+        private int _reopenWaitSec;
 
         // Kept here until Save, so that Cancel leaves the icon as it was.
         private byte[] _pendingIcon;
@@ -121,6 +124,29 @@ namespace AutoTrigger.Ui
             recognize.Children.Add(_byPath);
             recognize.Children.Add(_byName);
             Body.Children.Add(Kit.Field(Texts.RecognizeBy, recognize));
+
+            // The seconds stay in place while the switch is off, so the dialog does not change size.
+            _reopenWaitSec = existing?.ReopenWaitSec ?? AppEntry.DefaultReopenWaitSec;
+            TextBox reopenSeconds = Kit.NumberBox(_reopenWaitSec, AppEntry.MinReopenWaitSec, AppEntry.MaxReopenWaitSec,
+                v => _reopenWaitSec = v, 72);
+            reopenSeconds.Margin = Spacing.Left(Spacing.Large);
+            System.Windows.Automation.AutomationProperties.SetName(reopenSeconds, Texts.WaitForReopen);
+            _waitForReopen = Kit.Switch(existing != null && existing.WaitForReopen,
+                on => reopenSeconds.IsEnabled = on, Texts.WaitForReopen);
+            System.Windows.Automation.AutomationProperties.SetHelpText(_waitForReopen, Texts.WaitForReopenHint);
+            reopenSeconds.IsEnabled = _waitForReopen.IsChecked == true;
+            var reopenRow = new StackPanel { Orientation = Orientation.Horizontal };
+            reopenRow.Children.Add(_waitForReopen);
+            reopenRow.Children.Add(reopenSeconds);
+            TextBlock reopenUnit = Kit.Caption(Texts.Seconds);
+            reopenUnit.Margin = Spacing.Left(Spacing.Small);
+            reopenUnit.VerticalAlignment = VerticalAlignment.Center;
+            reopenRow.Children.Add(reopenUnit);
+            StackPanel reopenField = Kit.Field(Texts.WaitForReopen, reopenRow);
+            TextBlock reopenHint = Kit.Wrapped(Texts.WaitForReopenHint, 12, Res.TextSecondary);
+            reopenHint.Margin = Spacing.Top(Spacing.Tight);
+            reopenField.Children.Add(reopenHint);
+            Body.Children.Add(reopenField);
 
             ComboBox profile = Kit.WithScrollBar(Kit.Combo(Kit.ProfileChoices(settings), _profileId, id => _profileId = id));
             profile.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -276,6 +302,8 @@ namespace AutoTrigger.Ui
             entry.Path = path;
             entry.Name = name;
             entry.MatchByFileName = _byName.IsChecked == true;
+            entry.WaitForReopen = _waitForReopen.IsChecked == true;
+            entry.ReopenWaitSec = _reopenWaitSec;
             entry.ProfileId = _profileId;
             LaunchChoices.Apply(entry, _launch);
             Result = entry;

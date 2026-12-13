@@ -106,6 +106,8 @@ namespace AutoTrigger
             Log.Info($"Imported from AutoActions ({file}): {CountText.Of(result.Applications.Count, "application")}, "
                 + $"{CountText.Of(result.Profiles.Count, "profile")}, {CountText.Of(result.ActionCount, "action")}, "
                 + $"{CountText.Of(result.Displays.Count, "display")}{copied}");
+            foreach (Note error in result.Errors)
+                Log.Error("Import: " + error.English);
             foreach (Note warning in result.Warnings)
                 Log.Warning("Import: " + warning.English);
         }
@@ -127,13 +129,14 @@ namespace AutoTrigger
                 if (programs.Count > shownNotes)
                     text.Append('\n').Append(Texts.ImportMoreNotes(programs.Count - shownNotes));
             }
-            if (result.Warnings.Count > 0)
+            List<Note> notes = result.Notes.ToList();
+            if (notes.Count > 0)
             {
                 text.Append("\n\n").Append(Texts.ImportNotes);
-                foreach (Note warning in result.Warnings.Take(shownNotes))
-                    text.Append("\n• ").Append(warning.Text);
-                if (result.Warnings.Count > shownNotes)
-                    text.Append('\n').Append(Texts.ImportMoreNotes(result.Warnings.Count - shownNotes));
+                foreach (Note note in notes.Take(shownNotes))
+                    text.Append("\n• ").Append(note.Text);
+                if (notes.Count > shownNotes)
+                    text.Append('\n').Append(Texts.ImportMoreNotes(notes.Count - shownNotes));
             }
             if (IsAutoActionsRunning())
                 text.Append("\n\n").Append(Texts.ImportQuitAutoActions);

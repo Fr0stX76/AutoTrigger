@@ -24,7 +24,7 @@ namespace AutoTrigger.Core.Engine
         public ActionOutcome Run(DisplayAction action, IReadOnlyList<DisplayEntry> displays)
         {
             if (!HasChanges(action))
-                return ActionOutcome.Skip("nothing to change");
+                return ActionOutcome.SkipQuietly("nothing to change");
 
             List<MonitorInfo> monitors = _hardware.GetMonitors();
             var targets = new List<MonitorInfo>();
@@ -197,7 +197,7 @@ namespace AutoTrigger.Core.Engine
                 else
                 {
                     plan.Notes.Add("HDR not supported");
-                    Log.Warning($"{monitor.Name}: HDR is not supported; HDR left off");
+                    Log.Error($"{monitor.Name}: HDR is not supported; HDR left off");
                 }
                 return null;
             }
@@ -247,7 +247,7 @@ namespace AutoTrigger.Core.Engine
                 else
                 {
                     plan.Notes.Add("color needs an NVIDIA graphics card");
-                    Log.Warning($"{monitor.Name}: the color can only be set on an NVIDIA graphics card; left as is");
+                    Log.Error($"{monitor.Name}: the color can only be set on an NVIDIA graphics card; left as is");
                 }
                 return null;
             }
@@ -273,7 +273,7 @@ namespace AutoTrigger.Core.Engine
                 if (step.Kind == StepKind.Color && !SafeIsSupported(monitor, step.ToColor))
                 {
                     plan.Notes.Add($"{step.ToColor} not accepted by the driver");
-                    Log.Warning($"{monitor.Name}: the driver does not accept {step.ToColor} in the current mode; color left as is");
+                    Log.Error($"{monitor.Name}: the driver does not accept {step.ToColor} in the current mode; color left as is");
                     continue;
                 }
                 try
@@ -287,7 +287,7 @@ namespace AutoTrigger.Core.Engine
                     if (step.Kind == StepKind.Color)
                     {
                         plan.Notes.Add($"{step.ToColor} refused by the driver");
-                        Log.Warning($"{monitor.Name}: the driver refused {step.ToColor} ({ex.Message}); color left as is");
+                        Log.Error($"{monitor.Name}: the driver refused {step.ToColor} ({ex.Message}); color left as is");
                         continue;
                     }
                     Log.Error($"{monitor.Name}: {step.Describe()} failed: {ex.Message}");

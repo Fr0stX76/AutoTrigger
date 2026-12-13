@@ -191,7 +191,7 @@ namespace AutoTrigger
             }
             if (await Within(answer.Task, _replyTimeoutMs).ConfigureAwait(false))
                 return answer.Task.Result;
-            Log.Warning($"Command line: no answer within {_replyTimeoutMs / 1000} s");
+            Log.Error($"Command line: no answer within {_replyTimeoutMs / 1000} s");
             return NoAnswer;
         }
 

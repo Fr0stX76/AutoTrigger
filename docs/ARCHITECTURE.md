@@ -31,7 +31,7 @@ Rules that keep this safe:
 
 ## From a process to an action
 
-1. **Detection** (`TriggerEngine`): the process list is read every 500 ms; a new process is matched against the applications by path or file name and fires *Started*. Its exit is signaled by Windows and fires *Closed*. Focus (`TriggerEngine.Focus`) comes from a WinEvent hook and must stay 300 ms; for Windows Store apps, the app inside the `ApplicationFrameHost` frame is used. *Restart app* is in `TriggerEngine.Restart`.
+1. **Detection** (`TriggerEngine`): the process list is read every `StartPollMs`, 500 ms by default (polling is deliberate, see [How it works](ADVANCED.md#how-it-works)); a new process is matched against the applications by path or file name and fires *Started*. Its exit is signaled by Windows and fires *Closed*. Focus (`TriggerEngine.Focus`) comes from a WinEvent hook and must stay 300 ms; for Windows Store apps, the app inside the `ApplicationFrameHost` frame is used. *Restart app* is in `TriggerEngine.Restart`; *Wait for it to reopen*, which holds *Closed* for a program that closes soon after it was detected or restarted, in `TriggerEngine.Reopen`.
 2. **Plan** (`PlanBuilder`): the profile's actions for the event, with *Reference profile* inlined (8 levels at most, loops refused).
 3. **Run** (`EventRun`): actions start one after the other; a delay counts from the end of the previous action; *Hold next* waits for the program to end, up to its cap.
 4. **Newest takes over** (`TriggerEngine.Runs`): a new run with actions fast-tracks the runs of other applications and of keyboard shortcuts (remaining actions at once, holds released) and waits for them, 10 s at most.
@@ -53,7 +53,8 @@ The window, pages and dialogs are built in C#, without XAML, on WPF UI. The whol
 - `%LOCALAPPDATA%\AutoTrigger\settings.json`, saved 500 ms after a change through a temporary file and `File.Replace`.
 - Imported icons (`CustomIconStore`) are in `custom-icons`, apart from the icon cache, which earlier versions clean. Each is an .ico of PNG images named after the application id and a hash of its content: a new icon gets a new path, since Windows keeps shortcut icons by path. `customIcon` in the application says one exists. The window writes it when the application is saved, so Cancel changes nothing.
 - The window edits `SettingsController.Current`; the engine receives a copy 300 ms after the last change.
-- Unknown action types are kept unchanged. Older types (`audio`, `powerPlan`, `screenSaver`) are read as `windowsSettings`.
+- Unknown action types are kept unchanged, but not run. Older types (`audio`, `powerPlan`, `screenSaver`) are read as `windowsSettings`.
+- Reading settings.json (`SettingsJson.Reader`): a value that is there but cannot be used takes its default and is logged as an error with its place in the file, since the setting asked for is not applied; so is an unknown action type. A missing value is not an error: earlier versions did not write every key. A warning means everything was applied but is worth knowing, such as a file from a newer version or a duplicate id that got a new one.
 - A profile group is only a name (`group` of each profile, `ProfileGroups`): it exists while one profile has it, and two names that differ only by case are one group. The engine never reads it. The group listed by the Profiles page is saved with the window size (`profileFilter`, `profileGroup`).
 - A file that cannot be parsed is set aside and AutoTrigger starts empty. A file that cannot be opened, or set aside, is never written over.
 - At start, only the 3 most recent copies of each kind are kept (`settings.before-import-*`, `settings.invalid-*`), and cached icons of programs no longer listed are removed, as are imported icons of applications no longer listed.
@@ -79,6 +80,7 @@ A second `AutoTrigger.exe` with `/pause`, `/resume`, `/toggle`, `/started "Name"
 ## Conventions
 
 - Texts of the window are in `lang/en.json`, read through `Texts`; nothing shown in the window is written in the code. Log messages are written where they are produced, in English.
+- Log levels: an error when something asked for is not applied or not done (a setting, an action, a click); a warning when everything was applied but something is worth knowing (the nearest mode, a file from a newer version); Detailed for the steps, and for a skip that had nothing to do (`ActionOutcome.SkipQuietly`). A problem known when the settings are loaded is logged once, at load; a problem while running is logged each time, since the situation can change.
 - Windows 11 conventions for controls, wording and spacing.
 - No administrator rights. The only network access is `UpdateCheck`: one HTTPS GET to the GitHub API, no redirect, size and time limits, turned off in Settings. The release page it opens is built from the checked version, never taken from the response.
 - Errors: `catch (Exception)` only where an exception must never escape (window procedures, background threads, actions, startup and exit) or around drivers, COM and third-party code (WPF UI, GDI+), whose exceptions are not documented. Everywhere else, only the documented exceptions are caught. Caught failures are logged, unless a fallback is the expected outcome.

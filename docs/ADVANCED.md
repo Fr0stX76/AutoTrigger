@@ -1,6 +1,6 @@
 # AutoTrigger: advanced guide
 
-Everything the [README](../README.md) leaves out: what each event and action does, how actions run, the command line, and how AutoTrigger works under the hood.
+Everything the [README](../README.md) leaves out: what each event and action does, how actions run, the command line, and how AutoTrigger works under the hood. How the code is organized: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Events and actions
 
@@ -47,6 +47,10 @@ Applications are matched by full path. Choose **File name only** when the folder
 
 Some games read HDR or the resolution only when they start. With **Restart app** on in the profile, once its Started actions are done, AutoTrigger closes the program and starts it again with the same arguments, without running its Closed or Started actions again. It is ignored when the profile runs from a keyboard shortcut or the command line, and a program run as administrator cannot be restarted.
 
+## Wait for it to reopen
+
+Some launchers close their game and open it again as it starts, which would run its Closed actions while you play. Turn on **Wait for it to reopen** in the application's window, with the number of seconds, from 1 to 60, 30 by default: when the program closes within that time after it was detected, AutoTrigger waits as long for it to come back. If it does, the session goes on, without Closed or a second Started; if not, Closed runs when the wait ends. **Restart app** comes first: a program that it closes is not awaited, and the time counts again from its new start, in case the launcher closes and reopens it too. Pausing monitoring, or turning off the application, during the wait cancels Closed.
+
 ## Launch button and desktop shortcuts
 
 The **Launch button** column, in Applications, sets what the Launch button of the Status page runs: **None**, no button; **Program**, the application's own program; or a profile, whose Started actions run as with its keyboard shortcut. A profile with a **Run program** action can start a game through its launcher. Applications added by hand start with None; imported applications and those of earlier versions start with Program.
@@ -57,11 +61,11 @@ A shortcut that runs a profile points to AutoTrigger.exe where it is now. If you
 
 ## Icons
 
-An application shows the icon of its program, and so does its desktop shortcut. For another one, such as when the game's program has no icon but its launcher has, choose **Import...** under **Icon** in the application's window: a PNG, JPEG, BMP or ICO picture, or a program, whose icon is taken. A picture that is not square is centered. AutoTrigger keeps its own copy, so the original can be deleted. **Remove** goes back to the program's icon. A shortcut already on the desktop keeps its old icon until it is created again.
+An application shows the icon of its program, and so does its desktop shortcut. For another one, such as when the game's program has no icon but its launcher has, choose **Import…** under **Icon** in the application's window: a PNG, JPEG, BMP or ICO picture, or a program, whose icon is taken. A picture that is not square is centered. AutoTrigger keeps its own copy, so the original can be deleted. **Remove** goes back to the program's icon. A shortcut already on the desktop keeps its old icon until it is created again.
 
 ## Profile groups
 
-Groups only sort the Profiles page: they change nothing in how profiles run. In the **Group** field of a profile, choose **New group...** to create one, or an existing group. The **Group** list above the profiles then shows all profiles, one group, or the profiles without a group; the pencil next to it renames the listed group. A profile added while a group is listed goes into that group, a group disappears with its last profile, and the list opens on the last group chosen.
+Groups only sort the Profiles page: they change nothing in how profiles run. In the **Group** field of a profile, choose **New group…** to create one, or an existing group. The **Group** list above the profiles then shows all profiles, one group, or the profiles without a group; the pencil next to it renames the listed group. A profile added while a group is listed goes into that group, a group disappears with its last profile, and the list opens on the last group chosen.
 
 ## Keyboard shortcuts and command line
 
@@ -92,22 +96,20 @@ In Settings, **Import from AutoActions**, then pick its `UserSettings.json`. App
 
 ## How it works
 
-- **Starts**: the process list is read every 500 ms with `NtQuerySystemInformation`. **Closes**: signaled by Windows. **Focus**: a `WinEvent` hook; a change must last 300 ms. For Windows Store apps, the app inside the `ApplicationFrameHost` frame is used.
-- **Display**: resolution with `SetDisplayConfig` and GPU scaling, HDR with `DisplayConfigSetDeviceInfo`, NVIDIA color with NVAPI. Only what differs is changed, and a failed step undoes the previous ones.
-- **Windows settings** sets the default audio devices and uses `PowerSetActiveScheme` for the power plan. An audio device is saved by its Windows id; when a driver update or another USB port gives it a new one, the connected device with the same name is used, if no other device has that name. With two identical devices, only one of them connected, the connected one is used. The screen saver is changed for the current session only, and turned back on when AutoTrigger exits.
-- **Hotkey** uses `SendInput`. Keyboard shortcuts use `RegisterHotKey`. The command line talks to the running AutoTrigger through a local named pipe open to the current user only.
+- **Starts**: the process list is read with [`NtQuerySystemInformation`](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntquerysysteminformation) every 500 ms by default (**Start detection interval** in Settings). Process start events require administrator rights (ETW), and WMI checks on a timer too, so AutoTrigger reads the list itself: about 0.06 % of one CPU core while idle. **Closes**: signaled by Windows. **Focus**: a [`WinEvent` hook](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwineventhook); a change must last 300 ms. For Windows Store apps, the app inside the `ApplicationFrameHost` frame is used.
+- **Display**: resolution with [`SetDisplayConfig`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setdisplayconfig) and GPU scaling, HDR with [`DisplayConfigSetDeviceInfo`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-displayconfigsetdeviceinfo), NVIDIA color with [NVAPI](https://docs.nvidia.com/nvapi/). Only what differs is changed, and a failed step undoes the previous ones.
+- **Windows settings** sets the default audio devices and uses [`PowerSetActiveScheme`](https://learn.microsoft.com/windows/win32/api/powersetting/nf-powersetting-powersetactivescheme) for the power plan. An audio device is saved by its Windows id; when a driver update or another USB port gives it a new one, the connected device with the same name is used, if no other device has that name. With two identical devices, only one of them connected, the connected one is used. The screen saver is changed for the current session only, and turned back on when AutoTrigger exits.
+- **Hotkey** uses [`SendInput`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput). Keyboard shortcuts use [`RegisterHotKey`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey). The command line talks to the running AutoTrigger through a local [named pipe](https://learn.microsoft.com/windows/win32/ipc/named-pipes) open to the current user only.
 - **Close program** asks the program's windows to close, its hidden ones when none is visible, as `taskkill` does without `/F`. With **Force close after**, it ends the program once the delay is over.
-- Settings are in `%LOCALAPPDATA%\AutoTrigger\settings.json`, written atomically, and imported icons in its `custom-icons` folder. Start with Windows uses the current user's `Run` key.
-- **Update check**: one HTTPS request to the GitHub API, shortly after start and then every 4 h by default, reads the number of the latest release. A new version shows as a link at the bottom of the window and a dot on the tray icon. Nothing is downloaded, installed or sent. With **Check for updates** off in Settings, AutoTrigger doesn't use the network.
-
-How the code is organized: [ARCHITECTURE.md](ARCHITECTURE.md).
+- Settings are in `%LOCALAPPDATA%\AutoTrigger\settings.json`, written atomically, and imported icons in its `custom-icons` folder. Start with Windows uses the current user's [`Run` key](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys).
+- **Update check**: one HTTPS request to the [GitHub API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release), shortly after start and then every 4 h by default, reads the number of the latest release. A new version shows as a link at the bottom of the window and a dot on the tray icon. Nothing is downloaded, installed or sent. With **Check for updates** off in Settings, AutoTrigger doesn't use the network.
 
 ## Build
 
 Visual Studio 2026 with the **.NET desktop development** workload, from a Developer Command Prompt:
 
 ```
-msbuild AutoTrigger.sln -restore -p:Configuration=Release
+msbuild AutoTrigger.sln -restore -p:Configuration=Release -p:EnableNETAnalyzers=true -p:AnalysisLevel=latest-recommended -p:AnalysisLevelSecurity=latest-all -p:AnalysisLevelReliability=latest-all
 ```
 
-The program is written to `out\Release`. [WPF UI](https://github.com/lepoco/wpfui) 4.3.0 is downloaded from NuGet on the first build. The tests are written to `out\Tests`: run `AutoTrigger.Tests.exe`, exit code 0 means they all passed. GitHub builds and tests every change.
+The program is written to `out\Release`. [WPF UI](https://github.com/lepoco/wpfui) 4.3.0 is downloaded from NuGet on the first build. The tests are written to `out\Tests`: run `AutoTrigger.Tests.exe`, exit code 0 means they all passed. GitHub builds every change with the same command, warnings treated as errors, and runs the tests.

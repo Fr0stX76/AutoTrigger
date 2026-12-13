@@ -137,6 +137,12 @@ namespace AutoTrigger.Core.Model
 
     public sealed class AppEntry
     {
+        public const int DefaultReopenWaitSec = 30;
+        public const int MinReopenWaitSec = 1;
+        public const int MaxReopenWaitSec = 60;
+
+        private int _reopenWaitSec = DefaultReopenWaitSec;
+
         public Guid Id { get; set; } = Guid.NewGuid();
 
         public string Name { get; set; } = string.Empty;
@@ -154,6 +160,17 @@ namespace AutoTrigger.Core.Model
         public LaunchKind Launch { get; set; } = LaunchKind.Program;
 
         public Guid LaunchProfileId { get; set; }
+
+        // Some launchers close their game and open it again as it starts. When the program closes this soon after
+        // it was detected or started again by Restart app, Closed waits as long for it to come back; if it does, it
+        // is the same session.
+        public bool WaitForReopen { get; set; }
+
+        public int ReopenWaitSec
+        {
+            get => _reopenWaitSec;
+            set => _reopenWaitSec = Math.Max(MinReopenWaitSec, Math.Min(MaxReopenWaitSec, value));
+        }
 
         // An icon was imported for it (CustomIconStore): the lists and the desktop shortcut show that one.
         public bool CustomIcon { get; set; }

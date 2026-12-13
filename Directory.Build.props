@@ -1,9 +1,9 @@
 ﻿<Project>
   <PropertyGroup>
-    <Version>1.8.0</Version>
-    <AssemblyVersion>1.8.0.0</AssemblyVersion>
-    <FileVersion>1.8.0.0</FileVersion>
-    <InformationalVersion>1.8.0</InformationalVersion>
+    <Version>1.9.0</Version>
+    <AssemblyVersion>1.9.0.0</AssemblyVersion>
+    <FileVersion>1.9.0.0</FileVersion>
+    <InformationalVersion>1.9.0</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>AutoTrigger</Product>
     <Company></Company>
@@ -15,6 +15,7 @@
 
     <TargetFramework>net48</TargetFramework>
     <LangVersion>12.0</LangVersion>
+    <WarningLevel>9999</WarningLevel>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>

@@ -83,6 +83,8 @@
   "RecognizeBy": "Atpažinimo būdas",
   "FullPath": "Visas kelias",
   "FileNameOnly": "Tik failo vardas",
+  "WaitForReopen": "Laukti, kol vėl atsidarys",
+  "WaitForReopenHint": "Žaidimams, kurie paleidžiami užsidaro ir vėl atsidaro. Jei programa užsidaro per šį laiką po aptikimo, AutoTrigger laukia, kol ji grįš, ir tik tada vykdo įvykį Uždaryta.",
   "ErrorFileMissing": "Šio failo nėra.",
   "RunningPrograms": "Vykdomos programos",
   "ChooseRunning": "Pasirinkti iš vykdomų programų",

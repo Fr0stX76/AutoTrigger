@@ -83,6 +83,8 @@
   "RecognizeBy": "Ezagutzeko modua",
   "FullPath": "Bide-izen osoa",
   "FileNameOnly": "Fitxategi-izena soilik",
+  "WaitForReopen": "Itxaron berriro ireki arte",
+  "WaitForReopenHint": "Abiaraztean itxi eta berriro irekitzen diren jokoetarako. Programa detektatu ondoren denbora horren barruan ixten bada, AutoTrigger-ek itzuli arte itxarongo du «Itxita» exekutatu aurretik.",
   "ErrorFileMissing": "Fitxategi hau ez dago.",
   "RunningPrograms": "Exekutatzen ari diren programak",
   "ChooseRunning": "Aukeratu exekutatzen ari diren programen artean",

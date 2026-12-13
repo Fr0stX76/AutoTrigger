@@ -83,6 +83,8 @@
   "RecognizeBy": "Känn igen på",
   "FullPath": "Fullständig sökväg",
   "FileNameOnly": "Endast filnamn",
+  "WaitForReopen": "Vänta på att det öppnas igen",
+  "WaitForReopenHint": "För spel som stängs och öppnas igen när de startar. Om programmet stängs inom den här tiden efter att det upptäckts väntar AutoTrigger på att det kommer tillbaka innan ”Stängd” körs.",
   "ErrorFileMissing": "Filen finns inte.",
   "RunningPrograms": "Program som körs",
   "ChooseRunning": "Välj bland program som körs",

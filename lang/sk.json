@@ -83,6 +83,8 @@
   "RecognizeBy": "Rozpoznávať podľa",
   "FullPath": "Úplná cesta",
   "FileNameOnly": "Iba názov súboru",
+  "WaitForReopen": "Počkať na opätovné otvorenie",
+  "WaitForReopenHint": "Pre hry, ktoré sa pri spustení zatvoria a znova otvoria. Ak sa program zatvorí v tomto čase od zistenia, AutoTrigger počká na jeho návrat a až potom spustí „Zatvorené“.",
   "ErrorFileMissing": "Tento súbor neexistuje.",
   "RunningPrograms": "Spustené programy",
   "ChooseRunning": "Vybrať zo spustených programov",

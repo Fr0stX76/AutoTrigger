@@ -112,7 +112,7 @@ namespace AutoTrigger.Ui
             catch (Win32Exception ex)
             {
                 // When the process list cannot be read, an empty list is shown instead of an error.
-                AutoTrigger.Core.Logging.Log.Warning("Running programs cannot be listed", ex);
+                AutoTrigger.Core.Logging.Log.Error("Running programs cannot be listed", ex);
                 return new List<RunningProgram>();
             }
         }

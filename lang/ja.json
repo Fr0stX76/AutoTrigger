@@ -83,6 +83,8 @@
   "RecognizeBy": "識別方法",
   "FullPath": "フル パス",
   "FileNameOnly": "ファイル名のみ",
+  "WaitForReopen": "再び開くのを待つ",
+  "WaitForReopenHint": "起動時にいったん閉じて再び開くゲーム向けです。検出後この時間内にプログラムが閉じた場合、AutoTrigger は「終了時」を実行する前に、プログラムが戻るのを待ちます。",
   "ErrorFileMissing": "このファイルは存在しません。",
   "RunningPrograms": "実行中のプログラム",
   "ChooseRunning": "実行中のプログラムから選択",

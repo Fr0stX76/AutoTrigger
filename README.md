@@ -1,10 +1,10 @@
 # AutoTrigger
 
-**Automatic Windows HDR, resolution, refresh rate and audio device per game or app, on Windows 10 and 11.**
+**Automatic Windows HDR, resolution, refresh rate, audio device and power plan per game or app, on Windows 10 and 11. An AutoActions alternative.**
 
-AutoTrigger is a free, open-source app that sits in the notification area and watches the games and apps you add. When one starts, it changes the Windows settings you chose for it. When it closes, it puts them back.
+AutoTrigger is a free, open-source app that sits in the system tray and watches the games and apps you add. When one starts, it changes the Windows settings you chose for it. When it closes, it puts them back.
 
-An alternative to AutoActions: it imports your AutoActions applications, profiles and displays in one step.
+It imports your AutoActions applications, profiles and displays in one step.
 
 <img src="images/status.png" width="70%" alt="AutoTrigger Status page: applications with their Launch button and what it runs, one with its right-click menu to create a desktop shortcut; monitoring switch, current application and profile; HDR switch and each display with its resolution and refresh rate; keyboard shortcuts">
 
@@ -22,13 +22,13 @@ An alternative to AutoActions: it imports your AutoActions applications, profile
 
 ## Get started
 
-1. Download the zip from the [Releases page](https://github.com/Fr0stX76/AutoTrigger/releases), extract it and run AutoTrigger.exe. Nothing to install: it runs on .NET Framework 4.8, which is part of Windows. The app isn't signed, so if SmartScreen warns, choose **More info**, then **Run anyway**.
+1. Download the zip from the [Releases page](https://github.com/Fr0stX76/AutoTrigger/releases), extract it and run AutoTrigger.exe. Nothing to install: it runs on .NET Framework 4.8, which is part of Windows. The app isn't signed, so if SmartScreen warns, choose **More info**, then **Run anyway**. An antivirus may also flag it because it's new and unsigned. To check your download, compare the result of `certutil -hashfile <zip> SHA256` in a command prompt with the sha256 shown next to the zip on the Releases page; if they match, allow AutoTrigger in your antivirus.
 2. In **Profiles**, click **Add**. Under **Started**, add a **Display** action with HDR **On**. Under **Closed**, add one with HDR **Off**.
 3. Start your game. In **Applications**, click **Add**, use **Choose from running programs** to pick the game, and select your profile.
 
 Next time the game starts, HDR turns on by itself, and it turns off when you quit.
 
-AutoTrigger stays in the notification area: double-click its icon to open the window, right-click it for the menu. The icon gets a dot when an update is out, and changes while monitoring is paused.
+AutoTrigger stays in the system tray: double-click its icon to open the window, right-click it for the menu. The icon gets a dot when an update is out, and changes while monitoring is paused.
 
 <img src="images/menu.png" width="200" align="top" alt="Tray menu: Open, Pause, Start with Windows, then Exit below a line"> <img src="images/tray-update.png" width="208" align="top" alt="Tray icon: normal, update available, paused, paused with an update available">
 
@@ -36,7 +36,7 @@ AutoTrigger stays in the notification area: double-click its icon to open the wi
 
 - **Actions run one after the other.** Each one waits for the previous one to finish, then for its own delay. With a delay of 0, it starts right away.
 - When creating a **Run program** or **Close program** action, **Choose from running programs** is recommended for programs that stay open. Use **Browse** for programs that close by themselves, such as scripts. For Windows Store apps and programs that update into a new folder, choose the program again after an update.
-- **Do not start if already running** looks for the program itself, not its arguments. Leave it off when an argument is a command, such as a mode for a tool in the notification area or a game link for a launcher: AutoTrigger sees that the program is already open, doesn't start it, and nothing changes.
+- **Do not start if already running** looks for the program itself, not its arguments. Leave it off when an argument is a command, such as a mode for a tool in the system tray or a game link for a launcher: AutoTrigger sees that the program is already open, doesn't start it, and nothing changes.
 - An application is recognized by its full path. For Game Pass games and programs that move to a new folder when they update, choose **File name only**.
 
 ## Screenshots
@@ -51,28 +51,56 @@ AutoTrigger stays in the notification area: double-click its icon to open the wi
 
 ## FAQ
 
-**How do I turn HDR on automatically for one game?** See [Get started](#get-started): a profile with HDR on in **Started** and off in **Closed**, given to the game.
+### How do I turn HDR on automatically for one game?
 
-**My game doesn't see that HDR is on.** Some games read the display settings only when they start. Turn on **Restart app** in the profile: once its **Started** actions are done, AutoTrigger closes the game and starts it again.
+See [Get started](#get-started): a profile with HDR on in **Started** and off in **Closed**, given to the game.
 
-**Does it work with Steam, Epic Games, GOG or Game Pass?** Yes. AutoTrigger follows the game's own program, whatever launched it. For Game Pass games, choose **File name only**.
+### My game doesn't see that HDR is on
 
-**Can I change settings without starting a game?** Yes. Give the profile a keyboard shortcut, make it the **Launch button** of an application, or create a desktop shortcut. See [Advanced features](#advanced-features).
+Some games read the display settings only when they start. Turn on **Restart app** in the profile: once its **Started** actions are done, AutoTrigger closes the game and starts it again.
 
-**My desktop shortcut has no icon.** Import one under **Icon** in the game's window, then create the shortcut again.
+### HDR turns off as soon as my game starts
 
-**Does it need administrator rights?** No.
+Some launchers, such as Ubisoft Connect, close the game and open it again as it starts, which runs its **Closed** actions. In the game's application window, turn on **Wait for it to reopen**: AutoTrigger then waits for the game to come back before it runs Closed.
 
-**How do I change the language?** In **Settings**, choose **Language**, then **Restart now**.
+### Does it work with Steam, Epic Games, GOG or Game Pass?
 
-**Can I keep my AutoActions setup?** Yes, see [Moving from AutoActions](#moving-from-autoactions).
+Yes. AutoTrigger follows the game's own program, whatever launched it. For Game Pass games, choose **File name only**.
+
+### Can it find my games automatically?
+
+No. You add each game once: start it, then in **Applications**, click **Add** and use **Choose from running programs**.
+
+### Can I change settings without starting a game?
+
+Yes. Give the profile a keyboard shortcut, make it the **Launch button** of an application, or create a desktop shortcut. See [Advanced features](#advanced-features).
+
+### My desktop shortcut has no icon
+
+In **Applications**, edit the game and import one under **Icon**, then create the shortcut again.
+
+### Does it need administrator rights?
+
+No.
+
+### How do I change the language?
+
+In **Settings**, choose **Language**, then **Restart now**.
+
+### Can I keep my AutoActions setup?
+
+Yes, see [Moving from AutoActions](#moving-from-autoactions).
+
+## Command line
+
+AutoTrigger has a command line for scripts and other apps. For example, `AutoTrigger.exe /pause` pauses monitoring, and `AutoTrigger.exe /started "HDR"` runs the **Started** actions of the profile named HDR. All commands and their exit codes: [Keyboard shortcuts and command line](docs/ADVANCED.md#keyboard-shortcuts-and-command-line).
 
 ## Advanced features
 
 - **Four events** per application: Started, Closed, Gained focus and Lost focus, to change settings only while its window is in front.
 - **Six action types**, each with its own delay: Display, Windows settings, Run program, Close program, Hotkey, and Reference profile to reuse the actions of another profile.
 - **Hold next actions** until a program finishes, for example a script that has to end first.
-- **Keyboard shortcuts and command line** (`/started`, `/closed`, `/pause`...) to run a profile from anywhere.
+- **Keyboard shortcuts** to run a profile from anywhere.
 - **Launch button and desktop shortcut** for each application, running its program or a profile.
 - **Shared profiles**, a monitoring switch per application, and a global pause.
 - **Profile groups** for a long list of profiles, and **imported icons** for applications.

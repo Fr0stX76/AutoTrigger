@@ -105,7 +105,7 @@ namespace AutoTrigger.Core.Model
             if (file != null)
                 return file;
             if (_missingLogged.Add(app.Id))
-                Log.Warning($"{app.Name}: its imported icon is missing; the program's own icon is used");
+                Log.Error($"{app.Name}: its imported icon is missing; the program's own icon is used");
             return null;
         }
 

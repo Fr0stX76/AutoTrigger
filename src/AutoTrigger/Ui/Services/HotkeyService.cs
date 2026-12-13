@@ -95,7 +95,7 @@ namespace AutoTrigger.Ui
                 else
                 {
                     _inUse.Add(Key(registration.ProfileId, registration.Event));
-                    Log.Warning($"Keyboard shortcut {KeyNames.Readable(registration.Keys)} cannot be used: another program already uses it");
+                    Log.Error($"Keyboard shortcut {KeyNames.Readable(registration.Keys)} cannot be used: another program already uses it");
                 }
                 id++;
             }

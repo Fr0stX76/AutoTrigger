@@ -83,6 +83,8 @@
   "RecognizeBy": "Cách nhận dạng",
   "FullPath": "Đường dẫn đầy đủ",
   "FileNameOnly": "Chỉ tên tệp",
+  "WaitForReopen": "Chờ mở lại",
+  "WaitForReopenHint": "Dành cho các trò chơi đóng rồi mở lại khi khởi động. Nếu chương trình đóng trong khoảng thời gian này sau khi được phát hiện, AutoTrigger sẽ chờ chương trình quay lại trước khi chạy “Khi đóng”.",
   "ErrorFileMissing": "Tệp này không tồn tại.",
   "RunningPrograms": "Chương trình đang chạy",
   "ChooseRunning": "Chọn trong các chương trình đang chạy",

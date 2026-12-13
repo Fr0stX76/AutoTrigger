@@ -83,6 +83,8 @@
   "RecognizeBy": "Herkennen aan",
   "FullPath": "Volledig pad",
   "FileNameOnly": "Alleen bestandsnaam",
+  "WaitForReopen": "Wachten tot het opnieuw opent",
+  "WaitForReopenHint": "Voor games die bij het starten sluiten en opnieuw openen. Als het programma binnen deze tijd na de detectie sluit, wacht AutoTrigger tot het terugkomt voordat “Gesloten” wordt uitgevoerd.",
   "ErrorFileMissing": "Dit bestand bestaat niet.",
   "RunningPrograms": "Actieve programma's",
   "ChooseRunning": "Kiezen uit actieve programma's",

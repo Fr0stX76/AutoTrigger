@@ -12,60 +12,88 @@ namespace AutoTrigger.Core.Model
     {
         private const double MaxWindowSize = 20000;
 
-        public static AppSettings Read(JsonValue root, List<string> warnings)
+        // Errors: a setting asked for is not applied (a value replaced by a default, an action that does not
+        // run). Warnings: everything is applied, but something is worth knowing (a file from a newer version).
+        public static AppSettings Read(JsonValue root, List<string> warnings, List<string> errors = null)
         {
             if (root == null || root.Kind != JsonKind.Object)
                 throw new FormatException("The settings file does not contain a JSON object.");
             warnings = warnings ?? new List<string>();
+            var read = new Reader(errors);
 
-            int schema = (int)Num(root, "schemaVersion", AppSettings.CurrentSchemaVersion);
+            int schema = (int)read.Number(root, string.Empty, "schemaVersion", AppSettings.CurrentSchemaVersion, 1, int.MaxValue);
             if (schema > AppSettings.CurrentSchemaVersion)
                 warnings.Add($"settings.json was written by a newer version (schema {schema}); unknown parts are ignored.");
 
-            AppSettings settings = ReadPreferences(root);
-            ReadApplications(root, settings);
-            ReadProfiles(root, settings, warnings);
-            ReadDisplays(root, settings);
+            AppSettings settings = ReadPreferences(root, read);
+            ReadApplications(root, settings, read);
+            ReadProfiles(root, settings, read);
+            ReadDisplays(root, settings, read);
             RepairDuplicateIds(settings, warnings);
-            RepairLaunches(settings, warnings);
+            RepairLaunches(settings, read.Errors);
             return settings;
         }
 
-        private static AppSettings ReadPreferences(JsonValue root)
+        private static AppSettings ReadPreferences(JsonValue root, Reader read)
         {
+            string at = string.Empty;
             var settings = new AppSettings
             {
-                StartMinimized = Bool(root, "startMinimized", false),
-                CloseToTray = Bool(root, "closeToTray", false),
-                Theme = ParseTheme(Str(root, "theme", "auto")),
-                Language = ParseLanguage(Str(root, "language", string.Empty)),
-                FocusStabilityMs = Clamp((int)Num(root, "focusStabilityMs", AppSettings.DefaultFocusStabilityMs), 0, 5000),
-                StartPollMs = Clamp((int)Num(root, "startPollMs", AppSettings.DefaultStartPollMs), 50, 5000),
-                LogLevel = Log.ParseLevel(Str(root, "logLevel", "errors"), LogLevel.Error),
-                MonitoringPaused = Bool(root, "paused", false),
-                CheckForUpdates = Bool(root, "checkForUpdates", true),
-                UpdateCheckHours = Clamp((int)Num(root, "updateCheckHours", AppSettings.DefaultUpdateCheckHours),
+                StartMinimized = read.Flag(root, at, "startMinimized", false),
+                CloseToTray = read.Flag(root, at, "closeToTray", false),
+                Theme = ParseTheme(read.Choice(root, at, "theme", "auto", "auto", "light", "dark")),
+                Language = ReadLanguage(root, read),
+                FocusStabilityMs = (int)read.Number(root, at, "focusStabilityMs", AppSettings.DefaultFocusStabilityMs, 0, 5000),
+                StartPollMs = (int)read.Number(root, at, "startPollMs", AppSettings.DefaultStartPollMs, 50, 5000),
+                LogLevel = ReadLogLevel(root, read),
+                MonitoringPaused = read.Flag(root, at, "paused", false),
+                CheckForUpdates = read.Flag(root, at, "checkForUpdates", true),
+                UpdateCheckHours = (int)read.Number(root, at, "updateCheckHours", AppSettings.DefaultUpdateCheckHours,
                     AppSettings.MinUpdateCheckHours, AppSettings.MaxUpdateCheckHours),
             };
-            JsonValue window = root["window"];
-            if (window != null && window.Kind == JsonKind.Object)
+            JsonValue window = read.Object(root, at, "window");
+            if (window != null)
             {
-                settings.WindowWidth = Math.Max(0, Math.Min(MaxWindowSize, Num(window, "width", 0)));
-                settings.WindowHeight = Math.Max(0, Math.Min(MaxWindowSize, Num(window, "height", 0)));
-                settings.ProfilesShown = ReadProfileFilter(window);
+                settings.WindowWidth = read.Number(window, "window", "width", 0, 0, MaxWindowSize);
+                settings.WindowHeight = read.Number(window, "window", "height", 0, 0, MaxWindowSize);
+                settings.ProfilesShown = ReadProfileFilter(window, read);
             }
             return settings;
         }
 
-        private static ProfileFilter ReadProfileFilter(JsonValue window)
+        private static LogLevel ReadLogLevel(JsonValue root, Reader read)
         {
-            switch (Str(window, "profileFilter", "all").ToLowerInvariant())
+            JsonValue value = root["logLevel"];
+            if (value == null || value.Kind == JsonKind.Null)
+                return LogLevel.Error;
+            if (value.Kind == JsonKind.String && Log.TryParseLevel(value.AsString(), out LogLevel level))
+                return level;
+            read.Error("logLevel", value, "is not a log level; errors is used.");
+            return LogLevel.Error;
+        }
+
+        // Only the shape of a language code is checked; a code AutoTrigger does not have falls back when used.
+        private static string ReadLanguage(JsonValue root, Reader read)
+        {
+            string code = read.Text(root, string.Empty, "language", string.Empty).Trim();
+            if (code.Length <= 16 && code.All(c => c < 128 && (char.IsLetter(c) || c == '-')))
+                return code;
+            read.Error("language", root["language"], "is not a language code; the Windows setting is used.");
+            return string.Empty;
+        }
+
+        private static ProfileFilter ReadProfileFilter(JsonValue window, Reader read)
+        {
+            switch (read.Choice(window, "window", "profileFilter", "all", "all", "ungrouped", "group"))
             {
                 case "ungrouped":
                     return ProfileFilter.Ungrouped;
                 case "group":
-                    ProfileFilter group = ProfileFilter.Of(Str(window, "profileGroup", string.Empty));
-                    return group.IsGroup ? group : ProfileFilter.All;
+                    ProfileFilter group = ProfileFilter.Of(read.Text(window, "window", "profileGroup", string.Empty));
+                    if (group.IsGroup)
+                        return group;
+                    read.Error("window.profileGroup", window["profileGroup"], "is not a group name; all is used.");
+                    return ProfileFilter.All;
                 default:
                     return ProfileFilter.All;
             }
@@ -74,29 +102,30 @@ namespace AutoTrigger.Core.Model
         private static string ProfileFilterToText(ProfileFilter filter) =>
             filter == null || filter.IsAll ? "all" : filter.IsUngrouped ? "ungrouped" : "group";
 
-        private static void ReadApplications(JsonValue root, AppSettings settings)
+        private static void ReadApplications(JsonValue root, AppSettings settings, Reader read)
         {
-            foreach (JsonValue app in Array(root, "applications"))
+            foreach ((JsonValue app, string at) in read.Objects(root, string.Empty, "applications"))
             {
-                if (app.Kind != JsonKind.Object)
-                    continue;
                 settings.Applications.Add(new AppEntry
                 {
-                    Id = GuidOrNew(app, "id"),
-                    Name = Str(app, "name", string.Empty),
-                    Path = Str(app, "path", string.Empty),
-                    MatchByFileName = string.Equals(Str(app, "matchBy", "path"), "fileName", StringComparison.OrdinalIgnoreCase),
-                    ProfileId = GuidOf(app, "profileId"),
-                    Enabled = Bool(app, "enabled", true),
-                    Launch = ParseLaunch(Str(app, "launch", "program")),
-                    LaunchProfileId = GuidOf(app, "launchProfileId"),
-                    CustomIcon = Bool(app, "customIcon", false),
+                    Id = read.OwnId(app, at, "id"),
+                    Name = read.Text(app, at, "name", string.Empty),
+                    Path = read.Text(app, at, "path", string.Empty),
+                    MatchByFileName = read.Choice(app, at, "matchBy", "path", "path", "fileName") == "fileName",
+                    ProfileId = read.Reference(app, at, "profileId"),
+                    Enabled = read.Flag(app, at, "enabled", true),
+                    Launch = ParseLaunch(read.Choice(app, at, "launch", "program", "none", "program", "profile")),
+                    LaunchProfileId = read.Reference(app, at, "launchProfileId"),
+                    CustomIcon = read.Flag(app, at, "customIcon", false),
+                    WaitForReopen = read.Flag(app, at, "waitForReopen", false),
+                    ReopenWaitSec = (int)read.Number(app, at, "reopenWaitSec", AppEntry.DefaultReopenWaitSec,
+                        AppEntry.MinReopenWaitSec, AppEntry.MaxReopenWaitSec),
                 });
             }
         }
 
         // A launch profile that is gone launches nothing, rather than a profile the user did not choose.
-        private static void RepairLaunches(AppSettings settings, List<string> warnings)
+        private static void RepairLaunches(AppSettings settings, List<string> errors)
         {
             foreach (AppEntry app in settings.Applications)
             {
@@ -106,13 +135,13 @@ namespace AutoTrigger.Core.Model
                     continue;
                 app.Launch = LaunchKind.None;
                 app.LaunchProfileId = Guid.Empty;
-                warnings.Add($"Application '{app.Name}': the profile it launches does not exist; it now launches nothing.");
+                errors.Add($"Application '{app.Name}': the profile it launches does not exist; it now launches nothing.");
             }
         }
 
         private static LaunchKind ParseLaunch(string text)
         {
-            switch ((text ?? string.Empty).ToLowerInvariant())
+            switch (text)
             {
                 case "none": return LaunchKind.None;
                 case "profile": return LaunchKind.Profile;
@@ -130,44 +159,40 @@ namespace AutoTrigger.Core.Model
             }
         }
 
-        private static void ReadProfiles(JsonValue root, AppSettings settings, List<string> warnings)
+        private static void ReadProfiles(JsonValue root, AppSettings settings, Reader read)
         {
-            foreach (JsonValue item in Array(root, "profiles"))
+            foreach ((JsonValue item, string at) in read.Objects(root, string.Empty, "profiles"))
             {
-                if (item.Kind != JsonKind.Object)
-                    continue;
                 var profile = new Profile
                 {
-                    Id = GuidOrNew(item, "id"),
-                    Name = Str(item, "name", string.Empty),
-                    Group = Str(item, "group", string.Empty),
-                    RestartApp = Bool(item, "restartApp", false),
-                    Shortcut = ReadShortcut(item, "shortcut"),
-                    ClosedShortcut = ReadShortcut(item, "closedShortcut"),
+                    Id = read.OwnId(item, at, "id"),
+                    Name = read.Text(item, at, "name", string.Empty),
+                    Group = read.Text(item, at, "group", string.Empty),
+                    RestartApp = read.Flag(item, at, "restartApp", false),
+                    Shortcut = ReadShortcut(item, at, "shortcut", read),
+                    ClosedShortcut = ReadShortcut(item, at, "closedShortcut", read),
                 };
-                ReadActions(item, "onStart", profile.OnStart, profile.Name, warnings);
-                ReadActions(item, "onClose", profile.OnClose, profile.Name, warnings);
-                ReadActions(item, "onFocus", profile.OnFocus, profile.Name, warnings);
-                ReadActions(item, "onFocusLost", profile.OnBlur, profile.Name, warnings);
+                ReadActions(item, at, "onStart", profile.OnStart, read);
+                ReadActions(item, at, "onClose", profile.OnClose, read);
+                ReadActions(item, at, "onFocus", profile.OnFocus, read);
+                ReadActions(item, at, "onFocusLost", profile.OnBlur, read);
                 settings.Profiles.Add(profile);
             }
             ProfileGroups.Normalize(settings.Profiles);
         }
 
-        private static void ReadDisplays(JsonValue root, AppSettings settings)
+        private static void ReadDisplays(JsonValue root, AppSettings settings, Reader read)
         {
-            foreach (JsonValue display in Array(root, "displays"))
+            foreach ((JsonValue display, string at) in read.Objects(root, string.Empty, "displays"))
             {
-                if (display.Kind != JsonKind.Object)
-                    continue;
                 settings.Displays.Add(new DisplayEntry
                 {
-                    Id = GuidOrNew(display, "id"),
-                    LegacyUid = (long)Num(display, "legacyUid", -1),
-                    DevicePath = Str(display, "devicePath", string.Empty),
-                    FriendlyName = Str(display, "friendlyName", string.Empty),
-                    Managed = Bool(display, "managed", true),
-                    Known = ReadCapabilities(display["known"]),
+                    Id = read.OwnId(display, at, "id"),
+                    LegacyUid = (long)read.Number(display, at, "legacyUid", -1, -1, long.MaxValue),
+                    DevicePath = read.Text(display, at, "devicePath", string.Empty),
+                    FriendlyName = read.Text(display, at, "friendlyName", string.Empty),
+                    Managed = read.Flag(display, at, "managed", true),
+                    Known = ReadCapabilities(read.Object(display, at, "known"), Reader.Place(at, "known"), read),
                 });
             }
         }
@@ -240,7 +265,9 @@ namespace AutoTrigger.Core.Model
                     .Set("enabled", app.Enabled)
                     .Set("launch", LaunchToText(app.Launch))
                     .Set("launchProfileId", GuidValue(app.Launch == LaunchKind.Profile ? app.LaunchProfileId : Guid.Empty))
-                    .Set("customIcon", app.CustomIcon));
+                    .Set("customIcon", app.CustomIcon)
+                    .Set("waitForReopen", app.WaitForReopen)
+                    .Set("reopenWaitSec", app.ReopenWaitSec));
             }
             return list;
         }
@@ -281,62 +308,11 @@ namespace AutoTrigger.Core.Model
             return list;
         }
 
-        private static IEnumerable<JsonValue> Array(JsonValue obj, string key)
-        {
-            JsonValue value = obj[key];
-            return value != null && value.Kind == JsonKind.Array ? value.Items : System.Array.Empty<JsonValue>();
-        }
-
-        private static string Str(JsonValue obj, string key, string fallback)
-        {
-            JsonValue value = obj[key];
-            return value != null && value.Kind == JsonKind.String ? value.AsString() : fallback;
-        }
-
-        private static bool Bool(JsonValue obj, string key, bool fallback)
-        {
-            return obj[key]?.AsBool() ?? fallback;
-        }
-
-        private static double Num(JsonValue obj, string key, double fallback)
-        {
-            JsonValue value = obj[key];
-            if (value == null)
-                return fallback;
-            if (value.Kind == JsonKind.Number)
-                return value.AsNumber().Value;
-            if (value.Kind == JsonKind.String
-                && double.TryParse(value.AsString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
-                return number;
-            return fallback;
-        }
-
-        private static Guid GuidOf(JsonValue obj, string key)
-        {
-            string text = Str(obj, key, null);
-            return text != null && Guid.TryParse(text, out Guid id) ? id : Guid.Empty;
-        }
-
-        private static Guid GuidOrNew(JsonValue obj, string key)
-        {
-            Guid id = GuidOf(obj, key);
-            return id == Guid.Empty ? Guid.NewGuid() : id;
-        }
-
         private static JsonValue GuidValue(Guid id) => id == Guid.Empty ? JsonValue.Null : JsonValue.FromString(id.ToString("D"));
-
-        private static int Clamp(int value, int min, int max) => Math.Max(min, Math.Min(max, value));
-
-        // Only the shape of a language code is kept; a code AutoTrigger does not have falls back when used.
-        private static string ParseLanguage(string text)
-        {
-            string code = (text ?? string.Empty).Trim();
-            return code.Length <= 16 && code.All(c => c < 128 && (char.IsLetter(c) || c == '-')) ? code : string.Empty;
-        }
 
         private static ThemeMode ParseTheme(string text)
         {
-            switch ((text ?? string.Empty).ToLowerInvariant())
+            switch (text)
             {
                 case "light": return ThemeMode.Light;
                 case "dark": return ThemeMode.Dark;

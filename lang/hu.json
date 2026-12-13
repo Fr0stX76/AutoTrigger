@@ -83,6 +83,8 @@
   "RecognizeBy": "Felismerés alapja",
   "FullPath": "Teljes elérési út",
   "FileNameOnly": "Csak a fájlnév",
+  "WaitForReopen": "Várakozás az újranyitásra",
+  "WaitForReopenHint": "Olyan játékokhoz, amelyek indításkor bezárulnak, majd újra megnyílnak. Ha a program az észlelése után ennyi időn belül bezárul, az AutoTrigger megvárja a visszatérését, mielőtt futtatná a „Bezárult” eseményt.",
   "ErrorFileMissing": "Ez a fájl nem létezik.",
   "RunningPrograms": "Futó programok",
   "ChooseRunning": "Választás a futó programok közül",

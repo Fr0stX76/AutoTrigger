@@ -64,7 +64,7 @@ namespace AutoTrigger.Ui
             catch (Exception ex)
             {
                 // Audio devices come from COM; when they cannot be listed, the saved device is still shown.
-                Log.Warning("Audio devices cannot be listed", ex);
+                Log.Error("Audio devices cannot be listed", ex);
             }
 
             string stored = playback ? _playbackStored : _recordingStored;
@@ -132,7 +132,7 @@ namespace AutoTrigger.Ui
             catch (Win32Exception ex)
             {
                 // When the plans cannot be listed, the saved plan is still shown.
-                Log.Warning("Power plans cannot be listed", ex);
+                Log.Error("Power plans cannot be listed", ex);
             }
 
             var choices = new List<KeyValuePair<Guid, string>> { new KeyValuePair<Guid, string>(Guid.Empty, Texts.PowerPlanUnchanged) };

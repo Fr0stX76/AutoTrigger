@@ -38,7 +38,7 @@ namespace AutoTrigger.Core.Engine
                 return;
             }
             if (app.LaunchArgs == null)
-                Log.Warning($"{app.Name}: Restart app: its command line cannot be read; it will start again without arguments");
+                Log.Error($"{app.Name}: Restart app: its command line cannot be read; it will start again without arguments");
 
             var restart = new RestartState { Path = app.LaunchPath, Arguments = app.LaunchArgs ?? string.Empty };
             app.Restart = restart;

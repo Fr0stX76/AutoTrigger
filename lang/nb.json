@@ -83,6 +83,8 @@
   "RecognizeBy": "Gjenkjenn etter",
   "FullPath": "Full bane",
   "FileNameOnly": "Bare filnavn",
+  "WaitForReopen": "Vent på at det åpnes igjen",
+  "WaitForReopenHint": "For spill som lukkes og åpnes igjen når de starter. Hvis programmet lukkes innen denne tiden etter at det ble oppdaget, venter AutoTrigger på at det kommer tilbake før «Lukket» kjøres.",
   "ErrorFileMissing": "Filen finnes ikke.",
   "RunningPrograms": "Kjørende programmer",
   "ChooseRunning": "Velg blant kjørende programmer",

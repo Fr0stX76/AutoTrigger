@@ -412,6 +412,9 @@ namespace AutoTrigger.Tests
                 ("Focus does not cancel start actions", FocusKeepsStart),
                 ("Restart app", RestartApp),
                 ("Restart app fails to come back", RestartFails),
+                ("Wait for it to reopen", ReopenWait),
+                ("Wait for it to reopen: Restart app", ReopenWaitRestart),
+                ("Wait for it to reopen: saved", ReopenWaitSaved),
                 ("Match by path or file name", Matching),
                 ("Unreadable process", Unreadable),
                 ("Close program", CloseProgram),
@@ -424,6 +427,10 @@ namespace AutoTrigger.Tests
                 ("Monitoring disabled per application", AppDisabled),
                 ("Duplicate a profile", DuplicateProfile),
                 ("Duplicate ids in settings.json", DuplicateIds),
+                ("Invalid values in settings.json", InvalidSettingsValues),
+                ("Invalid values in applications, profiles and displays", InvalidValuesInLists),
+                ("Unknown action type in settings.json", UnknownActionAtLoad),
+                ("Quiet skips: only when nothing was asked", QuietSkips),
                 ("Import from AutoActions", ImportFromAutoActions),
                 ("Settings edited in the window", SettingsEditedCopy),
                 ("Display: only what differs", DisplayOnlyDiffers),
@@ -1317,10 +1324,11 @@ namespace AutoTrigger.Tests
             s.Displays.Add(new DisplayEntry { LegacyUid = 4352, Managed = true });
             string json = SettingsJson.Write(s).ToJson(true);
             var warnings = new List<string>();
-            AppSettings back = SettingsJson.Read(JsonValue.Parse(json), warnings);
+            var errors = new List<string>();
+            AppSettings back = SettingsJson.Read(JsonValue.Parse(json), warnings, errors);
             string json2 = SettingsJson.Write(back).ToJson(true);
             Eq(json, json2, "write(read(write(s))) == write(s)");
-            Eq(0, warnings.Count, "no warnings");
+            Eq(0, warnings.Count + errors.Count, "no warnings or errors: " + string.Join(" | ", errors));
             var d = (DisplayAction)back.Profiles[0].OnClose[2];
             Eq(120000u, d.RefreshNumerator, "exact refresh numerator");
             Eq(1001u, d.RefreshDenominator, "exact refresh denominator");
@@ -1460,8 +1468,9 @@ namespace AutoTrigger.Tests
             Check(!CopyOf(s).MonitoringPaused, "resume saved in settings.json");
 
             var warnings = new List<string>();
-            AppSettings old = SettingsJson.Read(JsonValue.Parse("{\"schemaVersion\":1,\"defaultProfileId\":\"" + p.Id.ToString("D") + "\"}"), warnings);
-            Eq(0, warnings.Count, "an old default profile is ignored quietly");
+            var errors = new List<string>();
+            AppSettings old = SettingsJson.Read(JsonValue.Parse("{\"schemaVersion\":1,\"defaultProfileId\":\"" + p.Id.ToString("D") + "\"}"), warnings, errors);
+            Eq(0, warnings.Count + errors.Count, "an old default profile is ignored quietly");
             Check(!SettingsJson.Write(old).ToJson(true).Contains("defaultProfileId"), "the default profile is not written back");
         }
 
@@ -1718,6 +1727,125 @@ namespace AutoTrigger.Tests
             Eq(3, warnings.Count, "one warning per duplicate");
         }
 
+        private static void InvalidSettingsValues()
+        {
+            const string json = "{\"focusStabilityMs\":-5,\"startPollMs\":\"fast\",\"updateCheckHours\":1e300,"
+                + "\"logLevel\":\"verbose\",\"window\":{\"width\":30000,\"height\":700},"
+                + "\"theme\":\"pink\",\"language\":\"fr_CA!\",\"startMinimized\":\"yes\",\"paused\":1}";
+            var warnings = new List<string>();
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(json), warnings, errors);
+            Eq(0, s.FocusStabilityMs, "below the range: lowest value");
+            Eq(AppSettings.DefaultStartPollMs, s.StartPollMs, "not a number: default");
+            Eq(AppSettings.MaxUpdateCheckHours, s.UpdateCheckHours, "far above the range: highest value");
+            Eq(LogLevel.Error, s.LogLevel, "unknown log level: errors");
+            Eq(20000.0, s.WindowWidth, "window too wide: largest size");
+            Eq(700.0, s.WindowHeight, "valid size kept");
+            Eq(ThemeMode.Auto, s.Theme, "unknown theme: auto");
+            Eq(string.Empty, s.Language, "malformed language code: the Windows setting");
+            Check(!s.StartMinimized && !s.MonitoringPaused, "booleans of the wrong type: their defaults");
+            Eq(0, warnings.Count, "invalid values are errors, not warnings: " + string.Join(" | ", warnings));
+            Eq(9, errors.Count, "one error per invalid value: " + string.Join(" | ", errors));
+            Check(errors.Contains("settings.json: startPollMs \"fast\" is not a number; 500 is used."), "error names the setting, its value and the value used");
+            Check(errors.Contains("settings.json: window.width 30000 is outside 0 to 20000; 20000 is used."), "error names the window size");
+            Check(errors.Contains("settings.json: theme \"pink\" is not auto, light or dark; auto is used."), "error lists the accepted words");
+            Check(errors.Contains("settings.json: paused 1 is not true or false; false is used."), "error for a boolean of the wrong type");
+
+            var none = new List<string>();
+            AppSettings valid = SettingsJson.Read(JsonValue.Parse(
+                "{\"focusStabilityMs\":450,\"startPollMs\":\"750\",\"logLevel\":\" Warnings \",\"theme\":\"Dark\",\"language\":\"pt-BR\","
+                + "\"window\":{\"width\":0}}"), new List<string>(), none);
+            Eq(0, none.Count, "valid values: no error: " + string.Join(" | ", none));
+            Eq(750, valid.StartPollMs, "number written as text kept");
+            Eq(LogLevel.Warning, valid.LogLevel, "log level in any case kept");
+            Eq(ThemeMode.Dark, valid.Theme, "theme in any case kept");
+            Eq("pt-BR", valid.Language, "language code kept");
+        }
+
+        private static void InvalidValuesInLists()
+        {
+            Guid profileId = Guid.NewGuid();
+            string json = "{\"applications\":["
+                + "{\"id\":\"not-an-id\",\"name\":7,\"path\":\"C:\\\\Games\\\\a.exe\",\"matchBy\":\"folder\","
+                + "\"profileId\":\"" + profileId.ToString("D") + "\",\"enabled\":\"no\",\"launch\":\"rocket\"},"
+                + "42],"
+                + "\"profiles\":[{\"id\":\"" + profileId.ToString("D") + "\",\"name\":\"P\",\"shortcut\":\"Ctrl+1\",\"onStart\":["
+                + "{\"type\":\"display\",\"hdr\":\"maybe\",\"colorDepthBpc\":9,\"colorFormat\":\"cmyk\",\"refresh\":\"fast\","
+                + "\"resolution\":{\"width\":-1,\"height\":1080}},"
+                + "{\"type\":\"runProgram\",\"path\":\"tool.exe\",\"holdCapSec\":0,\"delayMs\":-100},"
+                + "{\"type\":\"sendKeys\",\"key\":999,\"ctrl\":true}"
+                + "],\"onClose\":{}}],"
+                + "\"displays\":[{\"id\":\"" + Guid.NewGuid().ToString("D") + "\",\"managed\":\"yes\","
+                + "\"known\":{\"refreshRates\":[[60,1],[0,1]]}}]}";
+            var warnings = new List<string>();
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(json), warnings, errors);
+            string all = string.Join(" | ", errors);
+            Eq(18, errors.Count, "one error per invalid value or item: " + all);
+            Eq(0, warnings.Count, "invalid values are errors, not warnings: " + string.Join(" | ", warnings));
+            Check(errors.Contains("settings.json: applications[0].launch \"rocket\" is not none, program or profile; program is used."),
+                "error gives the place in the file: " + all);
+            Check(errors.Contains("settings.json: applications[1] 42 is not an object; it is ignored."), "an item that is not an object is noted");
+            Check(errors.Contains("settings.json: profiles[0].onStart[0].hdr \"maybe\" is not on, off or unchanged; unchanged is used."),
+                "error inside an action");
+            Check(errors.Contains("settings.json: profiles[0].onStart[2].key 999 is outside 0 to 255; 0 is used."), "a key code out of range means no key");
+            Check(errors.Any(e => e.StartsWith("settings.json: displays[0].known.refreshRates[1] ", StringComparison.Ordinal)), "error in what a display offered");
+
+            Eq(1, s.Applications.Count, "the valid application is kept");
+            AppEntry app = s.Applications[0];
+            Check(app.Id != Guid.Empty && app.Name.Length == 0 && !app.MatchByFileName && app.Enabled && app.Launch == LaunchKind.Program,
+                "application: each invalid value takes its default");
+            Eq(profileId, app.ProfileId, "application: its valid profile kept");
+            Profile p = s.Profiles[0];
+            Check(p.Shortcut == null && p.OnClose.Count == 0, "profile: shortcut and Closed list ignored");
+            var display = (DisplayAction)p.OnStart[0];
+            Check(display.Hdr == HdrChange.Unchanged && display.ColorDepthBpc == 0 && display.ColorFormat.Length == 0
+                && display.Width == 0 && display.Height == 1080 && display.RefreshNumerator == 0 && !display.RefreshMax,
+                "display action: each invalid value leaves that setting unchanged");
+            var run = (RunProgramAction)p.OnStart[1];
+            Check(run.HoldCapSec == RunProgramAction.MinHoldCapSec && run.DelayMs == 0 && run.Path == "tool.exe", "run program: limits kept");
+            Eq(0, ((PressHotkeyAction)p.OnStart[2]).Keys.Key, "hotkey: no key");
+            Check(s.Displays[0].Managed && s.Displays[0].Known.RefreshRates.Count == 1, "display: default and valid rate kept");
+        }
+
+        private static void UnknownActionAtLoad()
+        {
+            string json = "{\"profiles\":[{\"id\":\"" + Guid.NewGuid().ToString("D") + "\",\"name\":\"P\",\"onStart\":["
+                + "{\"type\":\"future\",\"delayMs\":100,\"option\":true},{\"type\":\"runProgram\",\"path\":\"a.exe\"}]}]}";
+            var warnings = new List<string>();
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(json), warnings, errors);
+            Eq(1, errors.Count, "unknown action: one error at load: " + string.Join(" | ", errors));
+            Eq("settings.json: profiles[0].onStart[0].type \"future\" is not an action this version runs; the action is kept as is but not run.",
+                errors.FirstOrDefault(), "the error says where, which type, and that the action is kept but not run");
+            Eq(0, warnings.Count, "unknown action: an error, not a warning");
+            var unknown = s.Profiles[0].OnStart[0] as UnknownAction;
+            Check(unknown != null && unknown.TypeName == "future" && unknown.DelayMs == 100, "unknown action kept in its place");
+            Check(s.Profiles[0].OnStart[1] is RunProgramAction, "the next action is read");
+            JsonValue written = SettingsJson.Write(s)["profiles"][0]["onStart"][0];
+            Check(written["type"].AsString() == "future" && written["option"].AsBool() == true, "unknown action written back as is");
+
+            var again = new List<string>();
+            SettingsJson.Read(SettingsJson.Write(s), new List<string>(), again);
+            Eq(1, again.Count, "the next load reports it once again, not more");
+            Check(SettingsJson.ReadAction(written) is UnknownAction, "an action copied inside AutoTrigger is kept too");
+        }
+
+        private static void QuietSkips()
+        {
+            using (var bare = new ActionExecutor(new FakeProcessSystem(new FakeScheduler())))
+            {
+                ActionOutcome unknown = bare.ExecuteAsync(new UnknownAction("future", JsonValue.Parse("{\"type\":\"future\"}"))).Result;
+                Check(unknown.Result == ActionResult.Skipped && unknown.Quiet, "unknown action, already reported at load: quiet");
+                ActionOutcome nothing = bare.ExecuteAsync(new WindowsSettingsAction()).Result;
+                Check(nothing.Result == ActionResult.Skipped && nothing.Quiet, "nothing to change: quiet");
+                ActionOutcome unavailable = bare.ExecuteAsync(new WindowsSettingsAction { ScreenSaverOn = true }).Result;
+                Check(unavailable.Result == ActionResult.Skipped && !unavailable.Quiet, "a setting that cannot be applied: not quiet");
+                ActionOutcome noDisplay = bare.ExecuteAsync(new DisplayAction { DisplayId = Guid.NewGuid(), Hdr = HdrChange.On }).Result;
+                Check(noDisplay.Result == ActionResult.Skipped && !noDisplay.Quiet, "a display change that cannot be applied: not quiet");
+            }
+        }
+
         private static void ImportFromAutoActions()
         {
             const string json = @"{
@@ -1770,19 +1898,22 @@ namespace AutoTrigger.Tests
             Check(run.Path == @"C:\Tools\a.exe" && run.Arguments == "-x" && run.HoldNext, "run program");
             Eq(6, r.ActionCount, "action count");
             Check(r.AutoStart, "AutoActions start with Windows noticed");
-            Check(r.Warnings.Any(w => w.English.Contains("color depth")) && r.Warnings.Any(w => w.English.Contains("no longer exists")), "warnings: " + string.Join(" | ", r.Warnings));
+            Check(r.Errors.Any(w => w.English.Contains("color depth")) && r.Errors.Any(w => w.English.Contains("no longer exists")),
+                "what is not imported is an error: " + string.Join(" | ", r.Errors));
+            Check(r.Warnings.All(w => !w.English.Contains("color depth") && !w.English.Contains("no longer exists")), "and not a warning");
 
             Check(Throws(() => AutoActionsImport.Read("{ \"name\": 1 }")), "not AutoActions settings: refused");
             Check(Throws(() => AutoActionsImport.Read("{ not json")), "not JSON: refused");
-            Check(AutoActionsImport.Read(json.Replace("\"ActionShortcuts\": []", "\"ActionShortcuts\": [{}]")).Warnings
+            Check(AutoActionsImport.Read(json.Replace("\"ActionShortcuts\": []", "\"ActionShortcuts\": [{}]")).Errors
                 .Any(w => w.English.StartsWith("AutoActions shortcuts not imported: 1.", StringComparison.Ordinal)), "one shortcut: counted");
-            Check(AutoActionsImport.Read(json.Replace("\"ActionShortcuts\": []", "\"ActionShortcuts\": [{}, {}]")).Warnings
+            Check(AutoActionsImport.Read(json.Replace("\"ActionShortcuts\": []", "\"ActionShortcuts\": [{}, {}]")).Errors
                 .Any(w => w.English.StartsWith("AutoActions shortcuts not imported: 2.", StringComparison.Ordinal)), "two shortcuts: counted");
             ImportResult teleport = AutoActionsImport.Read(json.Replace("CloseProgramAction", "TeleportAction"));
             Profile teleportZeta = teleport.Profiles.First(p => p.Name == zeta.Name);
             Eq("AutoActions.TeleportAction", (teleportZeta.OnClose[0] as UnknownAction)?.TypeName, "unknown action type: kept as an unknown action");
             Eq(6, teleport.ActionCount, "unknown action type: the rest is imported");
-            Check(teleport.Warnings.Any(w => w.English.Contains("TeleportAction")), "unknown action type: noted");
+            Check(teleport.Errors.Any(w => w.English.Contains("TeleportAction")), "unknown action type: an error, since it does nothing");
+            Eq(teleport.Errors.Count + teleport.Warnings.Count, teleport.Notes.Count(), "the import window shows errors and warnings");
             var withUnknown = new AppSettings();
             withUnknown.Profiles.AddRange(teleport.Profiles);
             AppSettings saved = SettingsJson.Read(SettingsJson.Write(withUnknown), new List<string>());

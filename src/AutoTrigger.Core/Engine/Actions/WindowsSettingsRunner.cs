@@ -21,7 +21,7 @@ namespace AutoTrigger.Core.Engine
         public ActionOutcome Run(WindowsSettingsAction action)
         {
             if (!action.HasChanges)
-                return ActionOutcome.Skip("nothing to change");
+                return ActionOutcome.SkipQuietly("nothing to change");
 
             var result = new Steps();
             if (action.ChangesAudio)

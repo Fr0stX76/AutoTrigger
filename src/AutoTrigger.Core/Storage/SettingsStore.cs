@@ -31,6 +31,8 @@ namespace AutoTrigger.Core.Storage
         public Note Message { get; set; }
 
         public List<string> Warnings { get; } = new List<string>();
+
+        public List<string> Errors { get; } = new List<string>();
     }
 
     public sealed class SettingsStore : IDisposable
@@ -92,7 +94,7 @@ namespace AutoTrigger.Core.Storage
 
             try
             {
-                result.Settings = SettingsJson.Read(JsonValue.Parse(text), result.Warnings);
+                result.Settings = SettingsJson.Read(JsonValue.Parse(text), result.Warnings, result.Errors);
                 result.Source = LoadSource.Main;
                 DeleteOldBackup();
                 return result;

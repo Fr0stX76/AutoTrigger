@@ -175,7 +175,7 @@ namespace AutoTrigger.Ui
             catch (Win32Exception ex)
             {
                 // Without the list, power plan references are not checked.
-                AutoTrigger.Core.Logging.Log.Warning("Power plans cannot be listed", ex);
+                AutoTrigger.Core.Logging.Log.Error("Power plans cannot be listed", ex);
                 return null;
             }
         }

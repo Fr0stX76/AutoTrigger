@@ -458,10 +458,11 @@ namespace AutoTrigger.Tests
             p.OnStart.Add(new WindowsSettingsAction { PlanId = high.Id, PlanName = "High performance", DelayMs = 1500 });
             s.Profiles.Add(p);
             var warnings = new List<string>();
-            AppSettings back = SettingsJson.Read(SettingsJson.Write(s), warnings);
+            var errors = new List<string>();
+            AppSettings back = SettingsJson.Read(SettingsJson.Write(s), warnings, errors);
             var read = back.Profiles[0].OnStart[0] as WindowsSettingsAction;
             Check(read != null && read.PlanId == high.Id && read.PlanName == "High performance" && read.DelayMs == 1500 && !read.ChangesAudio && read.ScreenSaverOn == null, "plan saved and read back");
-            Eq(0, warnings.Count, "no warning");
+            Eq(0, warnings.Count + errors.Count, "no warning or error");
             var copy = ProfileCopy.Duplicate(back.Profiles[0], "P (copy)").OnStart[0] as WindowsSettingsAction;
             Check(copy != null && copy.PlanId == high.Id && !ReferenceEquals(copy, read), "duplicated profile keeps the plan");
         }
@@ -517,12 +518,13 @@ namespace AutoTrigger.Tests
             var warnings = new List<string>();
             JsonValue written = SettingsJson.Write(s);
             Check(written.ToJson(false).Contains("\"keys\":\"Ctrl+Alt+2\""), "readable keys written in settings.json");
-            AppSettings back = SettingsJson.Read(written, warnings);
+            var errors = new List<string>();
+            AppSettings back = SettingsJson.Read(written, warnings, errors);
             var start = back.Profiles[0].OnStart[0] as PressHotkeyAction;
             Check(start != null && start.Keys.Ctrl && start.Keys.Alt && !start.Keys.Shift && start.Keys.Key == 0x32 && start.DelayMs == 3000, "keys saved and read back");
             var close = back.Profiles[0].OnClose[0] as PressHotkeyAction;
             Check(close != null && !close.Keys.Ctrl && !close.Keys.Alt && close.Keys.Shift && close.Keys.Key == 0x61, "second keys saved and read back");
-            Eq(0, warnings.Count, "no warning");
+            Eq(0, warnings.Count + errors.Count, "no warning or error");
             var copy = ProfileCopy.Duplicate(back.Profiles[0], "P (copy)").OnStart[0] as PressHotkeyAction;
             Check(copy != null && copy.Keys.Key == 0x32 && !ReferenceEquals(copy, start), "duplicated profile keeps the keys");
 

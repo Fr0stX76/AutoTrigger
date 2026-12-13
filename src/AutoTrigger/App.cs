@@ -167,10 +167,12 @@ namespace AutoTrigger
             Log.Level = _settings.LogLevel;
             Log.Info($"AutoTrigger {_version} started ({CountText.Of(_settings.Applications.Count, "application")}, "
                 + $"{CountText.Of(_settings.Profiles.Count, "profile")})");
+            foreach (string error in loaded.Errors)
+                Log.Error(error);
             foreach (string warning in loaded.Warnings)
                 Log.Warning(warning);
             foreach (ValidationIssue issue in SettingsValidator.Validate(_settings))
-                Log.Warning(issue.Note.English);
+                Log.Error(issue.Note.English);
             _store.RemoveOldCopies();
             return loaded;
         }
@@ -190,7 +192,7 @@ namespace AutoTrigger
             foreach (string line in report)
                 Log.Info("Language: " + line);
             foreach (string line in problems)
-                Log.Warning("Language: " + line);
+                Log.Error("Language: " + line);
         }
 
         private void RestartForLanguage()
@@ -507,7 +509,7 @@ namespace AutoTrigger
                     LaunchProgram(app, done);
                     break;
                 default:
-                    Log.Warning($"{app.Name}: its Launch button runs nothing ({from})");
+                    Log.Error($"{app.Name}: its Launch button runs nothing ({from})");
                     done?.Invoke(false);
                     break;
             }
@@ -528,7 +530,7 @@ namespace AutoTrigger
                         Log.Info($"{app.Name}: desktop shortcut {Path.GetFileName(saved)} saved");
                         return;
                     }
-                    Log.Warning(desktop.Length == 0
+                    Log.Error(desktop.Length == 0
                         ? $"{app.Name}: desktop shortcut not saved: this account has no Desktop folder"
                         : $"{app.Name}: desktop shortcut not saved: {DesktopShortcut.MaxCopies} other shortcuts already have its name");
                     reason = desktop.Length == 0 ? (Func<string>)(() => Texts.NoDesktopFolder) : () => Texts.ShortcutNamesTaken;

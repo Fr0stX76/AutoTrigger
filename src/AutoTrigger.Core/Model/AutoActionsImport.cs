@@ -16,7 +16,12 @@ namespace AutoTrigger.Core.Model
 
         public List<DisplayEntry> Displays { get; } = new List<DisplayEntry>();
 
+        // Errors: something in AutoActions is not imported or does not work. Warnings: imported, but worth knowing.
+        public List<Note> Errors { get; } = new List<Note>();
+
         public List<Note> Warnings { get; } = new List<Note>();
+
+        public IEnumerable<Note> Notes => Errors.Concat(Warnings);
 
         public int ActionCount { get; set; }
 
@@ -122,7 +127,7 @@ namespace AutoTrigger.Core.Model
                     }
                     if (!_profileIds.Add(id))
                     {
-                        _result.Warnings.Add(new Note(() => Texts.ImportProfileSameId(name)));
+                        _result.Errors.Add(new Note(() => Texts.ImportProfileSameId(name)));
                         continue;
                     }
 
@@ -158,7 +163,7 @@ namespace AutoTrigger.Core.Model
                     string path = Str(app, "ApplicationFilePath") ?? string.Empty;
                     if (path.Length == 0)
                     {
-                        _result.Warnings.Add(new Note(() => Texts.ImportAppNoPath(name)));
+                        _result.Errors.Add(new Note(() => Texts.ImportAppNoPath(name)));
                         continue;
                     }
                     if (Bool(app, "IsUWP"))
@@ -167,7 +172,7 @@ namespace AutoTrigger.Core.Model
                     Guid profileId = GuidOf(assignment.Value, "ProfileGUID");
                     if (profileId != Guid.Empty && !_profileIds.Contains(profileId))
                     {
-                        _result.Warnings.Add(new Note(() => Texts.ImportAppNoProfile(name)));
+                        _result.Errors.Add(new Note(() => Texts.ImportAppNoProfile(name)));
                         profileId = Guid.Empty;
                     }
                     _result.Applications.Add(new AppEntry { Name = name, Path = path, ProfileId = profileId });
@@ -181,14 +186,14 @@ namespace AutoTrigger.Core.Model
                 imported.Profiles.AddRange(_result.Profiles);
                 imported.Displays.AddRange(_result.Displays);
                 foreach (ValidationIssue issue in SettingsValidator.Validate(imported))
-                    _result.Warnings.Add(issue.Note);
+                    _result.Errors.Add(issue.Note);
             }
 
             private void NoteShortcuts()
             {
                 int shortcuts = List(_root, "ActionShortcuts").Count();
                 if (shortcuts > 0)
-                    _result.Warnings.Add(new Note(() => Texts.ImportShortcutsSkipped(shortcuts)));
+                    _result.Errors.Add(new Note(() => Texts.ImportShortcutsSkipped(shortcuts)));
             }
 
             private ProfileAction ReadAction(JsonValue action, string profileName)
@@ -205,7 +210,7 @@ namespace AutoTrigger.Core.Model
                             HoldCapSec = RunProgramAction.DefaultHoldCapSec,
                         };
                         if (run.Path.Length == 0)
-                            _result.Warnings.Add(new Note(() => Texts.ImportRunNoProgram(profileName)));
+                            _result.Errors.Add(new Note(() => Texts.ImportRunNoProgram(profileName)));
                         return run;
 
                     case "CloseProgramAction":
@@ -232,7 +237,7 @@ namespace AutoTrigger.Core.Model
                     default:
                         // Kept, not dropped: the profile shows it as an unknown action, and the rest of the file is still imported.
                         string kept = "AutoActions." + (type.Length > 0 ? type : "unknown");
-                        _result.Warnings.Add(new Note(() => Texts.ImportUnknownType(profileName, type)));
+                        _result.Errors.Add(new Note(() => Texts.ImportUnknownType(profileName, type)));
                         return new UnknownAction(kept, JsonValue.NewObject().Set("type", kept).Set("autoActions", action));
                 }
             }
@@ -269,7 +274,7 @@ namespace AutoTrigger.Core.Model
                     if (ColorDepths.Contains(depth))
                         display.ColorDepthBpc = depth;
                     else
-                        _result.Warnings.Add(new Note(() => Texts.ImportUnknownDepth(profileName, depth)));
+                        _result.Errors.Add(new Note(() => Texts.ImportUnknownDepth(profileName, depth)));
                 }
                 return display;
             }
@@ -288,7 +293,7 @@ namespace AutoTrigger.Core.Model
                 }
                 else
                 {
-                    _result.Warnings.Add(new Note(() => Texts.ImportBadResolution(profileName, text)));
+                    _result.Errors.Add(new Note(() => Texts.ImportBadResolution(profileName, text)));
                 }
             }
 

@@ -83,6 +83,8 @@
   "RecognizeBy": "인식 방법",
   "FullPath": "전체 경로",
   "FileNameOnly": "파일 이름만",
+  "WaitForReopen": "다시 열릴 때까지 대기",
+  "WaitForReopenHint": "시작할 때 닫혔다가 다시 열리는 게임용입니다. 감지 후 이 시간 안에 프로그램이 닫히면 AutoTrigger는 '종료 시'를 실행하기 전에 프로그램이 다시 열리기를 기다립니다.",
   "ErrorFileMissing": "이 파일이 없습니다.",
   "RunningPrograms": "실행 중인 프로그램",
   "ChooseRunning": "실행 중인 프로그램에서 선택",

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using AutoTrigger.Core.Displays;
 using AutoTrigger.Core.Json;
 
@@ -7,81 +8,88 @@ namespace AutoTrigger.Core.Model
 {
     public static partial class SettingsJson
     {
-        private static void ReadActions(JsonValue profile, string key, List<ProfileAction> target, string profileName, List<string> warnings)
+        private const double MaxDisplaySize = 65535;
+
+        private static readonly int[] ColorDepths = { 6, 8, 10, 12, 16 };
+
+        private static void ReadActions(JsonValue profile, string at, string key, List<ProfileAction> target, Reader read)
         {
-            foreach (JsonValue item in Array(profile, key))
-            {
-                if (item.Kind != JsonKind.Object)
-                    continue;
-                ProfileAction action = ReadAction(item);
-                if (action is UnknownAction unknown)
-                    warnings.Add($"Profile '{profileName}': unknown action type '{unknown.TypeName}' kept as is.");
-                target.Add(action);
-            }
+            foreach ((JsonValue item, string place) in read.Objects(profile, at, key))
+                target.Add(ReadAction(item, place, read));
         }
 
-        public static ProfileAction ReadAction(JsonValue json)
+        // An action copied or pasted inside AutoTrigger: nothing to report.
+        public static ProfileAction ReadAction(JsonValue json) => ReadAction(json, string.Empty, new Reader(null));
+
+        private static ProfileAction ReadAction(JsonValue json, string at, Reader read)
         {
-            string type = Str(json, "type", string.Empty);
+            string type = read.Text(json, at, "type", string.Empty);
             ProfileAction action;
             switch (type)
             {
                 case RunProgramAction.TypeName:
                     action = new RunProgramAction
                     {
-                        Path = Str(json, "path", string.Empty),
-                        Arguments = Str(json, "arguments", string.Empty),
-                        HoldNext = Bool(json, "holdNext", false),
-                        HideConsole = Bool(json, "hideConsole", false),
-                        SkipIfRunning = Bool(json, "skipIfRunning", false),
-                        HoldCapSec = (int)Num(json, "holdCapSec", RunProgramAction.DefaultHoldCapSec),
+                        Path = read.Text(json, at, "path", string.Empty),
+                        Arguments = read.Text(json, at, "arguments", string.Empty),
+                        HoldNext = read.Flag(json, at, "holdNext", false),
+                        HideConsole = read.Flag(json, at, "hideConsole", false),
+                        SkipIfRunning = read.Flag(json, at, "skipIfRunning", false),
+                        HoldCapSec = (int)read.Number(json, at, "holdCapSec", RunProgramAction.DefaultHoldCapSec,
+                            RunProgramAction.MinHoldCapSec, RunProgramAction.MaxHoldCapSec),
                     };
                     break;
                 case CloseProgramAction.TypeName:
                     action = new CloseProgramAction
                     {
-                        Target = Str(json, "target", string.Empty),
-                        Force = Bool(json, "force", false),
-                        ForceAfterSec = (int)Num(json, "forceAfterSec", CloseProgramAction.DefaultForceAfterSec),
+                        Target = read.Text(json, at, "target", string.Empty),
+                        Force = read.Flag(json, at, "force", false),
+                        ForceAfterSec = (int)read.Number(json, at, "forceAfterSec", CloseProgramAction.DefaultForceAfterSec,
+                            0, CloseProgramAction.MaxForceAfterSec),
                     };
                     break;
                 case IncludeProfileAction.TypeName:
-                    action = new IncludeProfileAction { ProfileId = GuidOf(json, "profileId") };
+                    action = new IncludeProfileAction { ProfileId = read.Reference(json, at, "profileId") };
                     break;
                 case DisplayAction.TypeName:
-                    action = ReadDisplayAction(json);
+                    action = ReadDisplayAction(json, at, read);
                     break;
                 case WindowsSettingsAction.TypeName:
                 case WindowsSettingsAction.AudioTypeName:
                 case WindowsSettingsAction.PowerPlanTypeName:
                 case WindowsSettingsAction.ScreenSaverTypeName:
-                    action = ReadWindowsSettings(json, type);
+                    action = ReadWindowsSettings(json, at, type, read);
                     break;
                 case PressHotkeyAction.TypeName:
-                    action = new PressHotkeyAction { Keys = ReadKeys(json) };
+                    action = new PressHotkeyAction { Keys = ReadKeys(json, at, read) };
                     break;
                 default:
-                    return new UnknownAction(type, json) { DelayMs = (int)Num(json, "delayMs", 0) };
+                    // Kept as is so that a newer version finds it again, but this version does not run it.
+                    read.Error(Reader.Place(at, "type"), json["type"], "is not an action this version runs; the action is kept as is but not run.");
+                    return new UnknownAction(type, json) { DelayMs = ReadDelay(json, at, read) };
             }
-            action.DelayMs = (int)Num(json, "delayMs", 0);
+            action.DelayMs = ReadDelay(json, at, read);
             if (action.CanBeNamed)
-                action.Name = Str(json, "name", string.Empty);
+                action.Name = read.Text(json, at, "name", string.Empty);
             return action;
         }
 
-        private static WindowsSettingsAction ReadWindowsSettings(JsonValue json, string type)
+        private static int ReadDelay(JsonValue json, string at, Reader read) =>
+            (int)read.Number(json, at, "delayMs", 0, 0, ProfileAction.MaxDelayMs);
+
+        private static WindowsSettingsAction ReadWindowsSettings(JsonValue json, string at, string type, Reader read)
         {
             return new WindowsSettingsAction
             {
-                PlaybackDevice = Str(json, "playbackDevice", string.Empty),
-                RecordDevice = Str(json, "recordDevice", string.Empty),
-                PlaybackName = Str(json, "playbackName", string.Empty),
-                RecordName = Str(json, "recordName", string.Empty),
-                PlanId = GuidOf(json, "planId"),
-                PlanName = Str(json, "planName", string.Empty),
+                PlaybackDevice = read.Text(json, at, "playbackDevice", string.Empty),
+                RecordDevice = read.Text(json, at, "recordDevice", string.Empty),
+                PlaybackName = read.Text(json, at, "playbackName", string.Empty),
+                RecordName = read.Text(json, at, "recordName", string.Empty),
+                PlanId = read.Reference(json, at, "planId"),
+                PlanName = read.Text(json, at, "planName", string.Empty),
                 ScreenSaverOn = type == WindowsSettingsAction.ScreenSaverTypeName
-                    ? Bool(json, "on", true)
-                    : ParseOnOff(Str(json, "screenSaver", "unchanged")),
+                    ? read.Flag(json, at, "on", true)
+                    : ParseOnOff(read.Choice(json, at, "screenSaver", "unchanged", "on", "off", "unchanged")),
             };
         }
 
@@ -89,7 +97,7 @@ namespace AutoTrigger.Core.Model
 
         private static bool? ParseOnOff(string text)
         {
-            switch ((text ?? string.Empty).ToLowerInvariant())
+            switch (text)
             {
                 case "on": return true;
                 case "off": return false;
@@ -97,15 +105,15 @@ namespace AutoTrigger.Core.Model
             }
         }
 
-        private static KeyCombination ReadKeys(JsonValue json)
+        // A key code out of range means no key, never the nearest code.
+        private static KeyCombination ReadKeys(JsonValue json, string at, Reader read)
         {
-            double key = Num(json, "key", 0);
             return new KeyCombination
             {
-                Ctrl = Bool(json, "ctrl", false),
-                Alt = Bool(json, "alt", false),
-                Shift = Bool(json, "shift", false),
-                Key = key > 0 && key < 256 ? (int)key : 0,
+                Ctrl = read.Flag(json, at, "ctrl", false),
+                Alt = read.Flag(json, at, "alt", false),
+                Shift = read.Flag(json, at, "shift", false),
+                Key = (int)read.Number(json, at, "key", 0, 0, 255, nearest: false),
             };
         }
 
@@ -119,39 +127,53 @@ namespace AutoTrigger.Core.Model
                 .Set("key", keys.Key);
         }
 
-        private static KeyCombination ReadShortcut(JsonValue profile, string name)
+        private static KeyCombination ReadShortcut(JsonValue profile, string at, string name, Reader read)
         {
-            JsonValue shortcut = profile[name];
-            if (shortcut == null || shortcut.Kind != JsonKind.Object)
+            JsonValue shortcut = read.Object(profile, at, name);
+            if (shortcut == null)
                 return null;
-            KeyCombination keys = ReadKeys(shortcut);
+            KeyCombination keys = ReadKeys(shortcut, Reader.Place(at, name), read);
             return keys.IsSet ? keys : null;
         }
 
         private static JsonValue WriteShortcut(KeyCombination keys) =>
             keys == null || !keys.IsSet ? JsonValue.Null : WriteKeys(JsonValue.NewObject(), keys);
 
-        private static DisplayAction ReadDisplayAction(JsonValue json)
+        private static DisplayAction ReadDisplayAction(JsonValue json, string at, Reader read)
         {
             var display = new DisplayAction
             {
-                DisplayId = GuidOf(json, "displayId"),
-                Hdr = ParseHdr(Str(json, "hdr", "unchanged")),
-                ColorDepthBpc = (int)Num(json, "colorDepthBpc", 0),
-                ColorFormat = Str(json, "colorFormat", string.Empty),
-                DynamicRange = Str(json, "dynamicRange", string.Empty),
+                DisplayId = read.Reference(json, at, "displayId"),
+                Hdr = ParseHdr(read.Choice(json, at, "hdr", "unchanged", "on", "off", "unchanged")),
+                ColorDepthBpc = ReadColorDepth(json, at, read),
+                ColorFormat = read.Choice(json, at, "colorFormat", string.Empty, ColorSetting.Formats),
+                DynamicRange = read.Choice(json, at, "dynamicRange", string.Empty, ColorSetting.Ranges),
             };
-            JsonValue resolution = json["resolution"];
-            if (resolution != null && resolution.Kind == JsonKind.Object)
+            JsonValue resolution = read.Object(json, at, "resolution");
+            if (resolution != null)
             {
-                display.Width = (int)Num(resolution, "width", 0);
-                display.Height = (int)Num(resolution, "height", 0);
+                string place = Reader.Place(at, "resolution");
+                display.Width = (int)read.Number(resolution, place, "width", 0, 0, MaxDisplaySize);
+                display.Height = (int)read.Number(resolution, place, "height", 0, 0, MaxDisplaySize);
             }
-            ReadRefresh(json, display);
+            ReadRefresh(json, at, display, read);
             return display;
         }
 
-        private static void ReadRefresh(JsonValue json, DisplayAction display)
+        // 0 leaves the color depth unchanged.
+        private static int ReadColorDepth(JsonValue json, string at, Reader read)
+        {
+            JsonValue value = json["colorDepthBpc"];
+            if (value == null || value.Kind == JsonKind.Null)
+                return 0;
+            double bpc = Reader.ParseNumber(value);
+            if (bpc == 0 || (ColorDepths.Contains((int)bpc) && bpc == Math.Floor(bpc)))
+                return (int)bpc;
+            read.Error(Reader.Place(at, "colorDepthBpc"), value, "is not 0, 6, 8, 10, 12 or 16; 0 is used.");
+            return 0;
+        }
+
+        private static void ReadRefresh(JsonValue json, string at, DisplayAction display, Reader read)
         {
             JsonValue refresh = json["refresh"];
             if (refresh != null && refresh.Kind == JsonKind.String && refresh.AsString() == "max")
@@ -161,11 +183,14 @@ namespace AutoTrigger.Core.Model
             }
             if (refresh != null && refresh.Kind == JsonKind.Object)
             {
-                display.RefreshNumerator = (uint)Math.Max(0, Num(refresh, "numerator", 0));
-                display.RefreshDenominator = (uint)Math.Max(1, Num(refresh, "denominator", 1));
+                string place = Reader.Place(at, "refresh");
+                display.RefreshNumerator = (uint)read.Number(refresh, place, "numerator", 0, 0, uint.MaxValue);
+                display.RefreshDenominator = (uint)read.Number(refresh, place, "denominator", 1, 1, uint.MaxValue);
                 return;
             }
-            double hz = Num(json, "refreshHz", 0);
+            if (refresh != null && refresh.Kind != JsonKind.Null)
+                read.Error(Reader.Place(at, "refresh"), refresh, "is not max or a refresh rate; the refresh rate is left unchanged.");
+            double hz = read.Number(json, at, "refreshHz", 0, 0, 1000);
             if (hz > 0)
             {
                 display.RefreshNumerator = (uint)Math.Round(hz * 1000);
@@ -266,7 +291,7 @@ namespace AutoTrigger.Core.Model
 
         private static HdrChange ParseHdr(string text)
         {
-            switch ((text ?? string.Empty).ToLowerInvariant())
+            switch (text)
             {
                 case "on": return HdrChange.On;
                 case "off": return HdrChange.Off;

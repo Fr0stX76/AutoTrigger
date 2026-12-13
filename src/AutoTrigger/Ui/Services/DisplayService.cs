@@ -74,7 +74,7 @@ namespace AutoTrigger.Ui
                 if (t.Status == TaskStatus.RanToCompletion)
                     Apply(t.Result.Monitors, t.Result.Capabilities);
                 else
-                    Log.Warning("The displays cannot be read: " + t.Exception?.GetBaseException().Message);
+                    Log.Error("The displays cannot be read: " + t.Exception?.GetBaseException().Message);
                 if (_refreshAgain)
                 {
                     _refreshAgain = false;
@@ -113,7 +113,7 @@ namespace AutoTrigger.Ui
                     // Driver errors vary; one monitor that cannot be read must not hide the others. It is read again next time.
                     lock (_signatures)
                         _signatures.Remove(monitor.DevicePath);
-                    Log.Warning($"{monitor.Name}: what the display offers cannot be read: {ex.Message}");
+                    Log.Error($"{monitor.Name}: what the display offers cannot be read: {ex.Message}");
                 }
             }
             return reading;

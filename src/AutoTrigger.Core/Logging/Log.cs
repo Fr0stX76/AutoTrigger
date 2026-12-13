@@ -198,22 +198,27 @@ namespace AutoTrigger.Core.Logging
             File.Move(path, Rotated(1));
         }
 
-        public static LogLevel ParseLevel(string text, LogLevel fallback)
+        public static bool TryParseLevel(string text, out LogLevel level)
         {
             switch ((text ?? string.Empty).Trim().ToLowerInvariant())
             {
                 case "errors":
                 case "error":
-                    return LogLevel.Error;
+                    level = LogLevel.Error;
+                    return true;
                 case "warnings":
                 case "warning":
-                    return LogLevel.Warning;
+                    level = LogLevel.Warning;
+                    return true;
                 case "info":
-                    return LogLevel.Info;
+                    level = LogLevel.Info;
+                    return true;
                 case "detailed":
-                    return LogLevel.Detailed;
+                    level = LogLevel.Detailed;
+                    return true;
                 default:
-                    return fallback;
+                    level = LogLevel.Error;
+                    return false;
             }
         }
 

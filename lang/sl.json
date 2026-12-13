@@ -83,6 +83,8 @@
   "RecognizeBy": "Prepoznaj po",
   "FullPath": "Celotna pot",
   "FileNameOnly": "Samo ime datoteke",
+  "WaitForReopen": "Počakaj na ponovno odprtje",
+  "WaitForReopenHint": "Za igre, ki se ob zagonu zaprejo in znova odprejo. Če se program zapre v tem času po zaznavi, AutoTrigger počaka, da se vrne, preden izvede »Zaprto«.",
   "ErrorFileMissing": "Ta datoteka ne obstaja.",
   "RunningPrograms": "Zagnani programi",
   "ChooseRunning": "Izberi med zagnanimi programi",

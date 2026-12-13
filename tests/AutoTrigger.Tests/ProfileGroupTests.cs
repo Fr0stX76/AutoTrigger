@@ -10,8 +10,10 @@ namespace AutoTrigger.Tests
         private static void SettingsFrom160()
         {
             var warnings = new List<string>();
-            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version160), warnings);
+            var errors = new List<string>();
+            AppSettings s = SettingsJson.Read(JsonValue.Parse(SettingsFixtures.Version160), warnings, errors);
             Eq(0, warnings.Count, "1.6.0 file: read without warnings: " + string.Join(" | ", warnings));
+            Eq(0, errors.Count, "1.6.0 file: read without errors: " + string.Join(" | ", errors));
             Check(s.Profiles.All(p => p.Group.Length == 0), "1.6.0 file: no profile in a group");
             Check(s.ProfilesShown.IsAll, "1.6.0 file: every profile listed");
             Eq(LaunchKind.Profile, s.Applications[0].Launch, "1.6.0 file: launch profile kept");

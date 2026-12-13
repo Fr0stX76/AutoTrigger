@@ -83,6 +83,8 @@
   "RecognizeBy": "Recunoaștere după",
   "FullPath": "Cale completă",
   "FileNameOnly": "Doar numele fișierului",
+  "WaitForReopen": "Așteptare până la redeschidere",
+  "WaitForReopenHint": "Pentru jocurile care se închid și se redeschid la pornire. Dacă programul se închide în acest interval după detectare, AutoTrigger așteaptă revenirea lui înainte de a executa „Închis”.",
   "ErrorFileMissing": "Acest fișier nu există.",
   "RunningPrograms": "Programe în execuție",
   "ChooseRunning": "Alegeți dintre programele în execuție",

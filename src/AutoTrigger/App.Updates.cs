@@ -25,7 +25,7 @@ namespace AutoTrigger
             _current = AppVersion.ParseBuild(_version);
             if (_current == null)
             {
-                Log.Warning($"Update check off: version '{_version}' cannot be compared");
+                Log.Error($"Update check off: version '{_version}' cannot be compared");
                 return;
             }
             _updates = new UpdateCheck(_current);
