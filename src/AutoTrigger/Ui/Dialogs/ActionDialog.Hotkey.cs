@@ -14,7 +14,7 @@ namespace AutoTrigger.Ui
             _hotkeyPanel = new StackPanel();
             _hotkeyBox = new HotkeyBox(hotkey?.Keys, Texts.PressKeys);
             _hotkeyBox.Captured += keys => ShowError(_error, null);
-            _hotkeyPanel.Children.Add(Kit.Field(Texts.KeyboardShortcut, _hotkeyBox));
+            _hotkeyPanel.Children.Add(Kit.Field(Texts.KeyboardShortcut, _hotkeyBox, help: Texts.HelpHotkeyKeys));
         }
 
         private bool TrySaveHotkey(int delay)

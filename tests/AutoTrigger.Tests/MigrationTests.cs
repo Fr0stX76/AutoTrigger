@@ -117,12 +117,12 @@ namespace AutoTrigger.Tests
         private static void LaunchButton()
         {
             var s = NewSettings();
-            Profile eden = AddProfile(s, "Eden 60Hz");
+            Profile launcher = AddProfile(s, "Launcher 60Hz");
             AppEntry none = AddApp(s, "Tool", "C:\\Tools\\tool.exe", null);
             none.Launch = LaunchKind.None;
-            AppEntry game = AddApp(s, "Metroid Dread", "D:\\Eden\\eden.exe", eden);
+            AppEntry game = AddApp(s, "Space Shooter", "D:\\Games\\Launcher\\launcher.exe", launcher);
             game.Launch = LaunchKind.Profile;
-            game.LaunchProfileId = eden.Id;
+            game.LaunchProfileId = launcher.Id;
             AppEntry program = AddApp(s, "Game", "D:\\Games\\game.exe", null);
 
             var warnings = new List<string>();
@@ -130,33 +130,33 @@ namespace AutoTrigger.Tests
             AppSettings read = SettingsJson.Read(SettingsJson.Write(s), warnings, errors);
             Eq(0, warnings.Count + errors.Count, "round trip: no warnings or errors");
             Eq(LaunchKind.None, read.FindApplication(none.Id).Launch, "round trip: None kept");
-            Check(read.FindApplication(game.Id).Launch == LaunchKind.Profile && read.FindApplication(game.Id).LaunchProfileId == eden.Id,
+            Check(read.FindApplication(game.Id).Launch == LaunchKind.Profile && read.FindApplication(game.Id).LaunchProfileId == launcher.Id,
                 "round trip: launch profile kept");
             Check(read.FindApplication(program.Id).Launch == LaunchKind.Program && read.FindApplication(program.Id).LaunchProfileId == Guid.Empty,
                 "round trip: Program kept");
 
-            program.LaunchProfileId = eden.Id;
+            program.LaunchProfileId = launcher.Id;
             Eq(Guid.Empty, SettingsJson.Read(SettingsJson.Write(s), new List<string>()).FindApplication(program.Id).LaunchProfileId,
                 "a launch profile is saved only when a profile is launched");
 
             game.LaunchProfileId = Guid.NewGuid();
             warnings.Clear();
             AppSettings broken = SettingsJson.Read(SettingsJson.Write(s), warnings, errors);
-            game.LaunchProfileId = eden.Id;
+            game.LaunchProfileId = launcher.Id;
             Check(broken.FindApplication(game.Id).Launch == LaunchKind.None && broken.FindApplication(game.Id).LaunchProfileId == Guid.Empty,
                 "missing launch profile: launches nothing");
-            Check(errors.Count == 1 && errors[0].Contains("Metroid Dread") && warnings.Count == 0,
+            Check(errors.Count == 1 && errors[0].Contains("Space Shooter") && warnings.Count == 0,
                 "missing launch profile: one error, since the launch asked for is not applied: " + string.Join(" | ", errors));
 
             string text = SettingsJson.Write(s).ToJson();
             AppSettings odd = SettingsJson.Read(JsonValue.Parse(text.Replace("\"launch\": \"none\"", "\"launch\": \"rocket\"")), new List<string>());
             Eq(LaunchKind.Program, odd.FindApplication(none.Id).Launch, "unknown launch: Program");
 
-            s.RemoveProfile(eden);
+            s.RemoveProfile(launcher);
             Check(game.Launch == LaunchKind.None && game.LaunchProfileId == Guid.Empty, "deleted profile: its application launches nothing");
             Eq(Guid.Empty, game.ProfileId, "deleted profile: its application has no profile");
             Eq(LaunchKind.Program, program.Launch, "deleted profile: other launches unchanged");
-            Check(s.FindProfile(eden.Id) == null, "deleted profile: removed");
+            Check(s.FindProfile(launcher.Id) == null, "deleted profile: removed");
         }
 
         private static void SkipIfRunning()

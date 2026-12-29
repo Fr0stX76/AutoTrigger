@@ -1,5 +1,8 @@
 ﻿using System;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -13,8 +16,11 @@ namespace AutoTrigger.Ui
         private readonly Border _pill;
         private bool _selected;
 
-        public ListRow(UIElement content, Thickness padding)
+        // label: the text that names the row for screen readers, kept up to date with it.
+        public ListRow(UIElement content, Thickness padding, TextBlock label)
         {
+            Label = label;
+            AutomationProperties.SetLabeledBy(this, label);
             CornerRadius = new CornerRadius(4);
             Padding = padding;
             Background = Brushes.Transparent;
@@ -55,16 +61,24 @@ namespace AutoTrigger.Ui
 
         public event Action Clicked;
 
+        public TextBlock Label { get; }
+
+        // The row chosen is told to screen readers too, not only drawn.
         public bool IsSelected
         {
             get => _selected;
             set
             {
+                bool was = _selected;
                 _selected = value;
                 _pill.Visibility = value ? Visibility.Visible : Visibility.Hidden;
                 UpdateBackground();
+                if (was != value && UIElementAutomationPeer.FromElement(this) is RowPeer peer)
+                    peer.SelectionChanged(was, value);
             }
         }
+
+        protected override AutomationPeer OnCreateAutomationPeer() => new RowPeer(this);
 
         private void UpdateBackground()
         {
@@ -74,6 +88,40 @@ namespace AutoTrigger.Ui
                 SetResourceReference(BackgroundProperty, Res.SubtleHover);
             else
                 Background = Brushes.Transparent;
+        }
+
+        private sealed class RowPeer : FrameworkElementAutomationPeer, ISelectionItemProvider
+        {
+            public RowPeer(ListRow owner)
+                : base(owner)
+            {
+            }
+
+            private ListRow Row => (ListRow)Owner;
+
+            public bool IsSelected => Row.IsSelected;
+
+            public IRawElementProviderSimple SelectionContainer => null;
+
+            public override object GetPattern(PatternInterface patternInterface) =>
+                patternInterface == PatternInterface.SelectionItem ? this : base.GetPattern(patternInterface);
+
+            public void Select() => Row.Clicked?.Invoke();
+
+            public void AddToSelection() => throw new InvalidOperationException("One row is chosen at a time.");
+
+            public void RemoveFromSelection() => throw new InvalidOperationException("One row is chosen at a time.");
+
+            public void SelectionChanged(bool was, bool now)
+            {
+                RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, was, now);
+                if (now)
+                    RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
+            }
+
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
+
+            protected override string GetClassNameCore() => nameof(ListRow);
         }
     }
 }

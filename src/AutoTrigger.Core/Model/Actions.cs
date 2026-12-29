@@ -24,7 +24,7 @@ namespace AutoTrigger.Core.Model
 
         public virtual bool IsHardwareChange => false;
 
-        // Only Run program, Close program and Hotkey take a name: the other actions already say what they do.
+        // Only Run program, Close program, Bring to front and Hotkey take a name: the other actions already say what they do.
         public virtual bool CanBeNamed => false;
 
         // Shown on the action card instead of its own summary; empty by default.
@@ -90,6 +90,7 @@ namespace AutoTrigger.Core.Model
     {
         public const string TypeName = "closeProgram";
         public const int DefaultForceAfterSec = 5;
+        public const int MinForceAfterSec = 0;
         public const int MaxForceAfterSec = 600;
 
         private int _forceAfterSec = DefaultForceAfterSec;
@@ -103,12 +104,48 @@ namespace AutoTrigger.Core.Model
         public int ForceAfterSec
         {
             get => _forceAfterSec;
-            set => _forceAfterSec = Math.Max(0, Math.Min(MaxForceAfterSec, value));
+            set => _forceAfterSec = Math.Max(MinForceAfterSec, Math.Min(MaxForceAfterSec, value));
         }
 
         public override bool CanBeNamed => true;
 
         protected override string DescribeAction() => "Close program " + Target;
+    }
+
+    public sealed class BringToFrontAction : ProfileAction
+    {
+        public const string TypeName = "bringToFront";
+        public const int DefaultWaitSec = 60;
+        public const int MinWaitSec = 1;
+        public const int MaxWaitSec = 120;
+        public const int DefaultAfterStartSec = 15;
+        public const int MinAfterStartSec = 1;
+        public const int MaxAfterStartSec = 60;
+
+        private int _waitSec = DefaultWaitSec;
+        private int _afterStartSec = DefaultAfterStartSec;
+
+        public override string Type => TypeName;
+
+        public string Target { get; set; } = string.Empty;
+
+        // How long the program must have been running first, as a game can lose the front while it loads.
+        public int AfterStartSec
+        {
+            get => _afterStartSec;
+            set => _afterStartSec = Math.Max(MinAfterStartSec, Math.Min(MaxAfterStartSec, value));
+        }
+
+        // How long to wait, from the start of the action, for the program, its time after start and its window.
+        public int WaitSec
+        {
+            get => _waitSec;
+            set => _waitSec = Math.Max(MinWaitSec, Math.Min(MaxWaitSec, value));
+        }
+
+        public override bool CanBeNamed => true;
+
+        protected override string DescribeAction() => "Bring to front " + Target;
     }
 
     public sealed class IncludeProfileAction : ProfileAction

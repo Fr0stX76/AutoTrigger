@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -34,6 +35,13 @@ namespace AutoTrigger.Core.Logging
 
         public static string FilePath => _directory == null ? null : Path.Combine(_directory, FileName);
 
+        // What the errors logged now belong to, on this thread and in the tasks it starts; see BeginOwner.
+        private static readonly AsyncLocal<object> CurrentOwner = new AsyncLocal<object>();
+
+        // Raised on the thread that logged the error, once it is queued for the file, with what the error belongs to
+        // (the engine gives an ErrorOwner), or null for an error of AutoTrigger itself.
+        public static event Action<object> ErrorWritten;
+
         public static LogLevel Level
         {
             get => (LogLevel)_level;
@@ -67,7 +75,24 @@ namespace AutoTrigger.Core.Logging
 
         public static bool IsEnabled(LogLevel level) => (int)level <= _level;
 
+        // Windows writes its messages in its own language; the error code keeps them readable in an English log.
+        public static string MessageOf(Exception exception) =>
+            exception is Win32Exception win32 ? $"error {win32.NativeErrorCode}: {win32.Message}" : exception.Message;
+
         public static void Error(string message, Exception exception = null) => Write(LogLevel.Error, message, exception);
+
+        public static void ErrorOf(object owner, string message) => Write(LogLevel.Error, message, null, owner);
+
+        // Until EndOwner, errors logged on this thread and in the tasks it starts belong to owner, such as the errors
+        // an action logs while it runs. Returns the owner to give back to EndOwner.
+        public static object BeginOwner(object owner)
+        {
+            object previous = CurrentOwner.Value;
+            CurrentOwner.Value = owner;
+            return previous;
+        }
+
+        public static void EndOwner(object previous) => CurrentOwner.Value = previous;
 
         public static void Warning(string message, Exception exception = null) => Write(LogLevel.Warning, message, exception);
 
@@ -75,7 +100,9 @@ namespace AutoTrigger.Core.Logging
 
         public static void Detailed(string message) => Write(LogLevel.Detailed, message, null);
 
-        public static void Write(LogLevel level, string message, Exception exception)
+        public static void Write(LogLevel level, string message, Exception exception) => Write(level, message, exception, null);
+
+        private static void Write(LogLevel level, string message, Exception exception, object owner)
         {
             if (!IsEnabled(level) || Queue.IsAddingCompleted)
                 return;
@@ -88,17 +115,27 @@ namespace AutoTrigger.Core.Logging
             if (exception != null)
             {
                 if (level >= LogLevel.Detailed || Level >= LogLevel.Detailed)
+                {
+                    if (exception is Win32Exception win32)
+                        sb.Append(" (error ").Append(win32.NativeErrorCode).Append(')');
                     sb.Append(Environment.NewLine).Append(exception);
+                }
                 else
-                    sb.Append(" (").Append(exception.GetType().Name).Append(": ").Append(exception.Message).Append(')');
+                {
+                    sb.Append(" (").Append(exception.GetType().Name).Append(": ").Append(MessageOf(exception)).Append(')');
+                }
             }
+            bool queued;
             try
             {
-                Queue.TryAdd(HideUserProfile(sb.ToString(), UserProfile));
+                queued = Queue.TryAdd(HideUserProfile(sb.ToString(), UserProfile));
             }
             catch (InvalidOperationException)
             {
+                queued = false;
             }
+            if (queued && level == LogLevel.Error)
+                ErrorWritten?.Invoke(owner ?? CurrentOwner.Value);
         }
 
         // Logs are attached to bug reports: the user folder, and so the user name, becomes %USERPROFILE%.

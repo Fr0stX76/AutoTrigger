@@ -99,10 +99,21 @@ namespace AutoTrigger.Core.Storage
                 DeleteOldBackup();
                 return result;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is JsonException || ex is FormatException)
             {
                 // A damaged or hand-edited file must never stop AutoTrigger from starting: it is set aside below.
                 Log.Error($"settings.json cannot be read: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                // Any other error is a bug of this version, not a damaged file. AutoTrigger still starts, and the file
+                // stays in place, never written over, so that a corrected version reads it.
+                _readOnly = true;
+                result.Settings = new AppSettings();
+                result.Source = LoadSource.Locked;
+                result.Message = new Note(() => Texts.SettingsReadError);
+                Log.Error("settings.json cannot be read because of an error in AutoTrigger; it is kept as it is", ex);
+                return result;
             }
 
             string moved = SetAside(FilePath);

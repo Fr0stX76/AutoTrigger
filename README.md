@@ -6,15 +6,16 @@ AutoTrigger is a free, open-source app that sits in the system tray and changes 
 
 [Download](https://github.com/Fr0stX76/AutoTrigger/releases) | [Get started](#get-started) | [FAQ](#faq) | [Guide](docs/GUIDE.md) | [Advanced features](docs/ADVANCED.md)
 
-<img src="images/status.png" width="70%" alt="AutoTrigger Status page: the applications with their Launch button, monitoring, the current application and profile, HDR, the displays and the keyboard shortcuts">
+<img src="images/status.png" width="70%" alt="AutoTrigger Status page with the applications, the open game and its actions">
 
 ## What it does
 
 - Turns Windows HDR on when a game starts, and off when it closes.
-- Changes the resolution and refresh rate, DSR and DLDSR included, and on NVIDIA cards the color depth, format and range.
+- Changes the resolution and refresh rate, DSR and DLDSR included. On NVIDIA cards, also the color depth, format and range.
 - Switches the default audio device, the power plan and the screen saver.
-- Starts or closes other programs around a game, or presses a keyboard shortcut in another app.
+- Starts or closes other programs around a game, brings the game back to the front, or presses a keyboard shortcut in another app.
 - Runs a profile on demand, from a keyboard shortcut, a desktop shortcut or the command line.
+- Shows on its tray icon when a game is open, when an action failed and when an update is out.
 
 It works with Steam, Epic Games, GOG and Game Pass, and comes in 37 languages with light and dark themes.
 

@@ -87,22 +87,14 @@ namespace AutoTrigger.Core.Platform
                 throw new Win32Exception(error);
         }
 
+        // RtlGetVersion always returns STATUS_SUCCESS.
         private static int WindowsBuild()
         {
-            try
-            {
-                var info = new NativeMethods.OSVERSIONINFOW { dwOSVersionInfoSize = Marshal.SizeOf<NativeMethods.OSVERSIONINFOW>() };
-                if (NativeMethods.RtlGetVersion(ref info) == 0)
-                {
-                    if (info.dwMajorVersion > 10)
-                        return int.MaxValue;
-                    return info.dwMajorVersion == 10 ? info.dwBuildNumber : 0;
-                }
-            }
-            catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
-            {
-            }
-            return Environment.OSVersion.Version.Major >= 10 ? Environment.OSVersion.Version.Build : 0;
+            var info = new NativeMethods.OSVERSIONINFOW { dwOSVersionInfoSize = Marshal.SizeOf<NativeMethods.OSVERSIONINFOW>() };
+            _ = NativeMethods.RtlGetVersion(ref info);
+            if (info.dwMajorVersion > 10)
+                return int.MaxValue;
+            return info.dwMajorVersion == 10 ? info.dwBuildNumber : 0;
         }
 
         private static string ReadSourceName(uint adapterLow, int adapterHigh, uint sourceId)

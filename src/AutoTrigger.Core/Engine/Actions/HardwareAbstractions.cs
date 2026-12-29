@@ -113,4 +113,28 @@ namespace AutoTrigger.Core.Engine
 
         void Press(KeyCombination keys, int holdMs);
     }
+
+    public interface IWindowFocus
+    {
+        // The largest visible main window of the process, or IntPtr.Zero while it has none.
+        IntPtr MainWindow(int pid);
+
+        bool IsInFront(IntPtr window);
+
+        // The process of the window in front, or 0 when there is none.
+        int FrontProcess();
+
+        bool IsMinimized(IntPtr window);
+
+        // Windows lets a program in the background take the front only in some cases; withAlt presses Alt
+        // instead of a key that does nothing, as Windows documents that Alt allows it.
+        bool BringToFront(IntPtr window, bool withAlt);
+
+        // How many focus notifications Windows has sent so far, so a change it did not announce can be told apart.
+        int Notifications { get; }
+
+        // Takes the front for an instant with an invisible window, then gives it back to the window, so that Windows
+        // announces a change. True when the window is in front again.
+        bool RoundTrip(IntPtr window);
+    }
 }

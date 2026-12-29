@@ -35,6 +35,7 @@ namespace AutoTrigger.Core.Platform
                     }
                     catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
                     {
+                        // The process ended or cannot be read; the Run key below is the other place to look.
                     }
                 }
             }
@@ -58,6 +59,7 @@ namespace AutoTrigger.Core.Platform
                 }
                 catch (Exception ex) when (ex is SecurityException || ex is UnauthorizedAccessException || ex is IOException)
                 {
+                    // A key that cannot be read is one place less to look; the file dialog opens anyway.
                 }
             }
             return null;

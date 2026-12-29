@@ -64,7 +64,7 @@ namespace AutoTrigger.Core.Model
             {
                 if (app.ProfileId == Guid.Empty || settings.FindProfile(app.ProfileId) != null)
                     continue;
-                string name = app.Name;
+                string name = app.DisplayName;
                 issues.Add(new ValidationIssue
                 {
                     Kind = IssueKind.MissingApplicationProfile,

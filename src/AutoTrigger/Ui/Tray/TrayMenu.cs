@@ -28,7 +28,7 @@ namespace AutoTrigger.Ui
         private readonly List<Item> _items = new List<Item>();
         private IntPtr _menu;
         private IntPtr _menuWindow;
-        private Win32.RECT _icon;
+        private NativeUi.RECT _icon;
         private bool _hasIcon;
         private bool _reopen;
         private bool _disposed;
@@ -54,13 +54,12 @@ namespace AutoTrigger.Ui
             if (IsOpen || _disposed)
                 return TrayCommand.None;
 
-            var point = new Win32.POINT { X = anchor.X, Y = anchor.Y };
+            NativeUi.POINT point = anchor;
             _hasIcon = icon.HasValue;
             if (icon.HasValue)
             {
-                NativeUi.RECT r = icon.Value;
-                _icon = new Win32.RECT { Left = r.Left, Top = r.Top, Right = r.Right, Bottom = r.Bottom };
-                point = new Win32.POINT { X = r.Left + r.Width / 2, Y = r.Top + r.Height / 2 };
+                _icon = icon.Value;
+                point = new NativeUi.POINT { X = _icon.Left + _icon.Width / 2, Y = _icon.Top + _icon.Height / 2 };
             }
 
             _items.Clear();
@@ -83,9 +82,9 @@ namespace AutoTrigger.Ui
                 }
 
                 IntPtr owner = _owner.Handle;
-                Win32.SetWindowPos(owner, IntPtr.Zero, point.X, point.Y, 0, 0, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
-                Win32.SetWindowPos(owner, IntPtr.Zero, 0, 0, 0, 0,
-                    Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
+                NativeUi.SetWindowPos(owner, IntPtr.Zero, point.X, point.Y, 0, 0, NativeUi.SWP_NOZORDER | NativeUi.SWP_NOACTIVATE);
+                NativeUi.SetWindowPos(owner, IntPtr.Zero, 0, 0, 0, 0,
+                    NativeUi.SWP_NOMOVE | NativeUi.SWP_NOSIZE | NativeUi.SWP_NOZORDER | NativeUi.SWP_NOACTIVATE | NativeUi.SWP_SHOWWINDOW);
 
                 // TrackPopupMenu needs its owner in the foreground, or the menu stays open when clicking elsewhere.
                 if (!Win32.SetForegroundWindow(owner))
@@ -169,17 +168,13 @@ namespace AutoTrigger.Ui
             }
         }
 
-        private static uint MonitorDpi(Win32.POINT point)
+        private static uint MonitorDpi(NativeUi.POINT point)
         {
-            try
-            {
-                IntPtr monitor = Win32.MonitorFromPoint(point, Win32.MONITOR_DEFAULTTONEAREST);
-                if (Win32.GetDpiForMonitor(monitor, Win32.MDT_EFFECTIVE_DPI, out uint dpiX, out _) == 0 && dpiX > 0)
-                    return dpiX;
-            }
-            catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
-            {
-            }
+            IntPtr monitor = NativeUi.MonitorFromPoint(point, NativeUi.MONITOR_DEFAULTTONEAREST);
+            int result = NativeUi.GetDpiForMonitor(monitor, NativeUi.MDT_EFFECTIVE_DPI, out uint dpiX, out _);
+            if (result == 0)
+                return dpiX;
+            Log.Detailed($"Tray menu: DPI of the monitor not read (0x{result:X8}), system DPI used");
             IntPtr dc = Win32.GetDC(IntPtr.Zero);
             try
             {
@@ -312,13 +307,13 @@ namespace AutoTrigger.Ui
                     ink = _look.SelectedText;
 
                 _ = Win32.SetDCBrushColor(dc, selected ? _look.Highlight : _look.Background);
-                Win32.RECT rect = draw.rcItem;
+                NativeUi.RECT rect = draw.rcItem;
                 _ = Win32.FillRect(dc, ref rect, Win32.GetStockObject(Win32.DC_BRUSH));
 
                 Win32.SelectObject(dc, item.IsDefault ? _look.BoldFont : _look.Font);
                 _ = Win32.SetBkMode(dc, Win32.TRANSPARENT);
                 _ = Win32.SetTextColor(dc, ink);
-                Win32.RECT label = rect;
+                NativeUi.RECT label = rect;
                 label.Left += _look.Scale(32);
                 label.Right -= _look.Scale(8);
                 _ = Win32.DrawText(dc, item.Text, item.Text.Length, ref label,
@@ -332,9 +327,9 @@ namespace AutoTrigger.Ui
                     int y = rect.Top + (rect.Bottom - rect.Top - _look.Scale(16)) / 2;
                     var points = new[]
                     {
-                        new Win32.POINT { X = x + _look.Scale(2), Y = y + _look.Scale(8) },
-                        new Win32.POINT { X = x + _look.Scale(6), Y = y + _look.Scale(12) },
-                        new Win32.POINT { X = x + _look.Scale(14), Y = y + _look.Scale(3) },
+                        new NativeUi.POINT { X = x + _look.Scale(2), Y = y + _look.Scale(8) },
+                        new NativeUi.POINT { X = x + _look.Scale(6), Y = y + _look.Scale(12) },
+                        new NativeUi.POINT { X = x + _look.Scale(14), Y = y + _look.Scale(3) },
                     };
                     Win32.Polyline(dc, points, points.Length);
                 }
@@ -353,11 +348,11 @@ namespace AutoTrigger.Ui
             int saved = Win32.SaveDC(dc);
             try
             {
-                Win32.RECT rect = draw.rcItem;
+                NativeUi.RECT rect = draw.rcItem;
                 _ = Win32.SetDCBrushColor(dc, _look.Background);
                 _ = Win32.FillRect(dc, ref rect, Win32.GetStockObject(Win32.DC_BRUSH));
                 int y = rect.Top + (rect.Bottom - rect.Top) / 2;
-                var line = new Win32.RECT { Left = rect.Left + _look.Scale(4), Top = y, Right = rect.Right - _look.Scale(4), Bottom = y + 1 };
+                var line = new NativeUi.RECT { Left = rect.Left + _look.Scale(4), Top = y, Right = rect.Right - _look.Scale(4), Bottom = y + 1 };
                 _ = Win32.SetDCBrushColor(dc, _look.Separator);
                 _ = Win32.FillRect(dc, ref line, Win32.GetStockObject(Win32.DC_BRUSH));
             }
@@ -387,13 +382,9 @@ namespace AutoTrigger.Ui
                 return;
             _menuWindow = found;
             int preference = Win32.DWMWCP_ROUNDSMALL;
-            try
-            {
-                _ = Win32.DwmSetWindowAttribute(found, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
-            }
-            catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
-            {
-            }
+
+            // Windows 10 has no rounded corners and refuses the attribute; the menu then keeps square corners.
+            _ = Win32.DwmSetWindowAttribute(found, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
         }
 
         private IntPtr MenuChar(char key)
@@ -416,7 +407,7 @@ namespace AutoTrigger.Ui
                     var message = Marshal.PtrToStructure<Win32.MSG>(lParam);
                     if (IsRightButton(message.message))
                     {
-                        if (_menuWindow != IntPtr.Zero && Win32.GetWindowRect(_menuWindow, out Win32.RECT menu) && Contains(menu, message.pt))
+                        if (_menuWindow != IntPtr.Zero && NativeUi.GetWindowRect(_menuWindow, out NativeUi.RECT menu) && Contains(menu, message.pt))
                             return new IntPtr(1);
                         // A right-click on the tray icon while the menu is open reopens it, as Windows' own tray menus do.
                         if (_hasIcon && Contains(_icon, message.pt))
@@ -444,7 +435,7 @@ namespace AutoTrigger.Ui
             message == Win32.WM_RBUTTONDOWN || message == Win32.WM_RBUTTONUP || message == Win32.WM_RBUTTONDBLCLK
             || message == Win32.WM_NCRBUTTONDOWN || message == Win32.WM_NCRBUTTONUP || message == Win32.WM_NCRBUTTONDBLCLK;
 
-        private static bool Contains(Win32.RECT rect, Win32.POINT point) =>
+        private static bool Contains(NativeUi.RECT rect, NativeUi.POINT point) =>
             point.X >= rect.Left && point.X < rect.Right && point.Y >= rect.Top && point.Y < rect.Bottom;
 
         private sealed class Item : IDisposable
@@ -578,14 +569,9 @@ namespace AutoTrigger.Ui
             private static Win32.LOGFONTW MenuFont(uint dpi)
             {
                 var metrics = new Win32.NONCLIENTMETRICSW { cbSize = (uint)Marshal.SizeOf<Win32.NONCLIENTMETRICSW>() };
-                try
-                {
-                    if (Win32.SystemParametersInfoForDpi(Win32.SPI_GETNONCLIENTMETRICS, metrics.cbSize, ref metrics, 0, dpi))
-                        return metrics.lfMenuFont;
-                }
-                catch (EntryPointNotFoundException)
-                {
-                }
+                if (Win32.SystemParametersInfoForDpi(Win32.SPI_GETNONCLIENTMETRICS, metrics.cbSize, ref metrics, 0, dpi))
+                    return metrics.lfMenuFont;
+                Log.Detailed($"Tray menu: menu font for {dpi} DPI not read, system font used");
                 Win32.SystemParametersInfo(Win32.SPI_GETNONCLIENTMETRICS, metrics.cbSize, ref metrics, 0);
                 return metrics.lfMenuFont;
             }

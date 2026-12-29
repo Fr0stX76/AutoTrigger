@@ -12,6 +12,7 @@ namespace AutoTrigger.Core.Text
         public const string Milliseconds = "ms";
         public const string Seconds = "s";
         public const string Hours = "h";
+        public const string Minutes = "min";
         public const string ImportFilter = "UserSettings.json|UserSettings.json|JSON (*.json)|*.json";
         public const string RepositoryUrl = "https://github.com/" + Platform.UpdateCheck.Repository;
 
@@ -44,6 +45,8 @@ namespace AutoTrigger.Core.Text
         public static string Add => Get(nameof(Add));
         public static string Edit => Get(nameof(Edit));
         public static string Delete => Get(nameof(Delete));
+        public static string DeleteProfileConfirm(string name) => Fill(nameof(DeleteProfileConfirm), "name", name);
+        public static string DeleteApplicationConfirm(string name) => Fill(nameof(DeleteApplicationConfirm), "name", name);
         public static string Duplicate => Get(nameof(Duplicate));
         public static string CopyWord => Get(nameof(CopyWord));
         public static string Save => Get(nameof(Save));
@@ -130,11 +133,14 @@ namespace AutoTrigger.Core.Text
         public static string AddAction => Get(nameof(AddAction));
         public static string EditAction => Get(nameof(EditAction));
         public static string RemoveAction => Get(nameof(RemoveAction));
+        public static string MoveLeft => Get(nameof(MoveLeft));
+        public static string MoveRight => Get(nameof(MoveRight));
         public static string ActionNumber(int number) => Fill(nameof(ActionNumber), "number", Number(number));
         public static string Delay => Get(nameof(Delay));
 
         public static string TypeRunProgram => Get(nameof(TypeRunProgram));
         public static string TypeCloseProgram => Get(nameof(TypeCloseProgram));
+        public static string TypeBringToFront => Get(nameof(TypeBringToFront));
         public static string TypeReferenceProfile => Get(nameof(TypeReferenceProfile));
         public static string TypeDisplay => Get(nameof(TypeDisplay));
         public static string TypeWindowsSettings => Get(nameof(TypeWindowsSettings));
@@ -152,9 +158,12 @@ namespace AutoTrigger.Core.Text
         public static string StopHoldingAfter => Get(nameof(StopHoldingAfter));
         public static string NoProgram => Get(nameof(NoProgram));
         public static string ErrorNoProgram => Get(nameof(ErrorNoProgram));
+        public static string ErrorWaitTooShort => Get(nameof(ErrorWaitTooShort));
         public static string CloseTargetHint => Get(nameof(CloseTargetHint));
         public static string ForceClose => Get(nameof(ForceClose));
         public static string ForceAfter => Get(nameof(ForceAfter));
+        public static string AfterProgramStart => Get(nameof(AfterProgramStart));
+        public static string WaitForWindow => Get(nameof(WaitForWindow));
         public static string NotAllowed => Get(nameof(NotAllowed));
 
         public static string MissingProfile => Get(nameof(MissingProfile));
@@ -270,6 +279,56 @@ namespace AutoTrigger.Core.Text
         public static string Pause => Get(nameof(Pause));
         public static string Exit => Get(nameof(Exit));
         public static string Paused(string name) => Fill(nameof(Paused), "name", name);
+        public static string NoApplicationOpen => Get(nameof(NoApplicationOpen));
+        public static string InFront => Get(nameof(InFront));
+        public static string RunningFor(string time) => Fill(nameof(RunningFor), "time", time);
+        public static string ProfileOf(string name) => Fill(nameof(ProfileOf), "name", name);
+        public static string ActionsDone(int done, int total) =>
+            Fill(nameof(ActionsDone), "done", Number(done), "total", Number(total));
+        public static string ActionResults(int succeeded, int failed) =>
+            Fill(nameof(ActionResults), "succeeded", Number(succeeded), "failed", Number(failed));
+
+        public static string ErrorOf(string name) => Fill(nameof(ErrorOf), "name", name);
+        public static string ClearErrors => Get(nameof(ClearErrors));
+        public static string OthersCount(int count) => Fill(nameof(OthersCount), "count", Number(count));
+        public static string OtherApplications(int count) => Fill(nameof(OtherApplications), "count", Number(count));
+        public static string AppRunning => Get(nameof(AppRunning));
+        public static string AppError => Get(nameof(AppError));
+        public static string RunningCount(int count) => Fill(nameof(RunningCount), "count", Number(count));
+        public static string ShowAsOpen => Get(nameof(ShowAsOpen));
+        public static string ShowHelp => Get(nameof(ShowHelp));
+
+        public static string HelpRecognizeBy => Get(nameof(HelpRecognizeBy));
+        public static string HelpProfile => Get(nameof(HelpProfile));
+        public static string HelpLaunchButton => Get(nameof(HelpLaunchButton));
+        public static string HelpShowAsOpen => Get(nameof(HelpShowAsOpen));
+        public static string HelpRestartApp => Get(nameof(HelpRestartApp));
+        public static string HelpShortcutStarted => Get(nameof(HelpShortcutStarted));
+        public static string HelpShortcutClosed => Get(nameof(HelpShortcutClosed));
+        public static string HelpGotFocus => Get(nameof(HelpGotFocus));
+        public static string HelpLostFocus => Get(nameof(HelpLostFocus));
+        public static string HelpDelay => Get(nameof(HelpDelay));
+        public static string HelpHideConsoleWindow => Get(nameof(HelpHideConsoleWindow));
+        public static string HelpSkipIfRunning => Get(nameof(HelpSkipIfRunning));
+        public static string HelpHoldNext => Get(nameof(HelpHoldNext));
+        public static string HelpForceAfter => Get(nameof(HelpForceAfter));
+        public static string HelpAfterProgramStart => Get(nameof(HelpAfterProgramStart));
+        public static string HelpWaitForWindow => Get(nameof(HelpWaitForWindow));
+        public static string HelpHotkeyKeys => Get(nameof(HelpHotkeyKeys));
+        public static string HelpReferenceProfile => Get(nameof(HelpReferenceProfile));
+        public static string HelpDisplay => Get(nameof(HelpDisplay));
+        public static string HelpRefreshRate => Get(nameof(HelpRefreshRate));
+        public static string HelpNvidiaColor => Get(nameof(HelpNvidiaColor));
+        public static string HelpAudioOutputDevice => Get(nameof(HelpAudioOutputDevice));
+        public static string HelpScreenSaver => Get(nameof(HelpScreenSaver));
+        public static string HelpManaged => Get(nameof(HelpManaged));
+        public static string HelpCloseToTray => Get(nameof(HelpCloseToTray));
+        public static string HelpCheckForUpdates => Get(nameof(HelpCheckForUpdates));
+        public static string HelpMinimumFocusTime => Get(nameof(HelpMinimumFocusTime));
+        public static string HelpStartDetectionInterval => Get(nameof(HelpStartDetectionInterval));
+        public static string HelpLogLevel => Get(nameof(HelpLogLevel));
+        public static string HelpImportFromAutoActions => Get(nameof(HelpImportFromAutoActions));
+        public static string HelpResetToDefaults => Get(nameof(HelpResetToDefaults));
 
         public static string OpenLicenses => Get(nameof(OpenLicenses));
         public static string AboutText(string version) => Fill(nameof(AboutText), "version", version);
@@ -287,6 +346,7 @@ namespace AutoTrigger.Core.Text
         public static string FatalError(string path) => Fill(nameof(FatalError), "path", path);
         public static string SettingsLocked => Get(nameof(SettingsLocked));
         public static string SettingsUnreadable => Get(nameof(SettingsUnreadable));
+        public static string SettingsReadError => Get(nameof(SettingsReadError));
         public static string SettingsSetAside(string file) => Fill(nameof(SettingsSetAside), "file", file);
 
         public static string ImportReplaceText => Get(nameof(ImportReplaceText));

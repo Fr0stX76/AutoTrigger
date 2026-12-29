@@ -55,6 +55,8 @@ namespace AutoTrigger
         private DispatcherTimer _displayTimer;
         private TrayIcon _tray;
         private TrayMenu _menu;
+        private ApplicationsPage _applicationsPage;
+        private readonly ErrorSummary _errors = new ErrorSummary();
         private MainWindow _window;
         private string _version;
         private string _exePath;
@@ -90,6 +92,7 @@ namespace AutoTrigger
         {
             string dataDir = SettingsStore.DefaultDirectory;
             StartLog(dataDir);
+            Log.ErrorWritten += OnErrorWritten;
             UseOwnTaskbarIdentity();
             LoadResult loaded = LoadSettings(dataDir);
             UseLanguage(dataDir);
@@ -98,6 +101,7 @@ namespace AutoTrigger
             Resources.MergedDictionaries.Add(new ControlsDictionary());
             RemoveListContextMenus();
             CutText.Register();
+            Help.Shown = _settings.ShowHelp;
 
             CreateServices(dataDir);
             StatusPage status = CreateWindow();
@@ -243,7 +247,8 @@ namespace AutoTrigger
             _keyboard = new WindowsKeyboard();
             KeyNames.LayoutName = WindowsKeyboard.LayoutName;
             _screenSaver = new WindowsScreenSaver();
-            _executor = new ActionExecutor(_processes, displayHardware, _audio, _powerPlans, _keyboard, _screenSaver);
+            _executor = new ActionExecutor(_processes, displayHardware, _audio, _powerPlans, _keyboard, _screenSaver,
+                new WindowsWindowFocus());
             _hotkeys = new HotkeyService(_keyboard,
                 (profileId, kind, keys) => _engine?.RunProfile(profileId, kind, "keyboard shortcut " + KeyNames.Readable(keys)));
             HotkeyBox.CapturingChanged += capturing => _hotkeys?.Suspend(capturing);
@@ -254,9 +259,10 @@ namespace AutoTrigger
         {
             var status = new StatusPage(_icons);
             _profilesPage = new ProfilesPage(_controller, _processes, _displays, _audio, _powerPlans, _hotkeys, () => _window);
+            _applicationsPage = new ApplicationsPage(_controller, _processes, _icons, () => _window);
             var pages = new FrameworkElement[]
             {
-                new ApplicationsPage(_controller, _processes, _icons, () => _window),
+                _applicationsPage,
                 _profilesPage,
                 new DisplaysPage(_controller, _displays, () => _window),
                 new SettingsPage(_controller, IsStartWithWindows, SetStartWithWindows, OpenLog, ImportFromAutoActions, _language, RestartForLanguage),
@@ -283,14 +289,41 @@ namespace AutoTrigger
             _controller.ConnectEngine(_engine.UpdateSettings);
         }
 
+        // Raised on the thread that logged the error.
+        private void OnErrorWritten(object owner) => OnUiThread(() => _errors.Add(owner as ErrorOwner, _settings.Applications,
+            ActionText.EventName, ActionText.ProfileName, action => ActionText.Summary(action, _settings)));
+
+        // The error summary changes on the UI thread only, in the order of the events that change it.
+        private void OnUiThread(Action change)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_exiting)
+                    return;
+                change();
+                ShowErrors();
+            }));
+        }
+
+        // Only Clear on the Status page removes an error line; nothing clears it by itself.
+        private void ShowErrors()
+        {
+            _errors.Rename(_settings.Applications);
+            _tray?.ShowErrors(_errors.Sources.Select(s => new KeyValuePair<Guid, string>(s.Id, s.Name)).ToList());
+            _window?.Status.ShowErrors(_errors.Sources);
+            _applicationsPage?.ShowErrors(_errors.Sources.Select(s => s.Id));
+        }
+
         private void ConnectStatusPage(StatusPage status)
         {
             _controller.Changed += () =>
             {
-                status.SetApplications(_settings.Applications, _settings.Profiles);
+                status.SetApplications(_settings);
                 status.SetShortcuts(_settings.Profiles);
+                if (_errors.HasErrors)
+                    ShowErrors();
             };
-            status.SetApplications(_settings.Applications, _settings.Profiles);
+            status.SetApplications(_settings);
             status.SetShortcuts(_settings.Profiles);
             status.ShowDisplays(_displays.Monitors);
             status.LaunchRequested += app => Launch(app, "Launch button");
@@ -303,6 +336,12 @@ namespace AutoTrigger
                 _profilesPage.Select(id);
             };
             status.DisplaysClicked += () => _window.ShowTab(Ui.MainWindow.DisplaysTab);
+            status.OpenLogRequested += OpenLog;
+            status.ClearErrorsRequested += id =>
+            {
+                if (_errors.Clear(id))
+                    ShowErrors();
+            };
             _displays.Changed += () => _window.Status.ShowHdr(_displays.Hdr, _displays.IsChanging);
             _displays.MonitorsChanged += () => status.ShowDisplays(_displays.Monitors);
         }
@@ -310,7 +349,12 @@ namespace AutoTrigger
         private void CreateDisplayTimer()
         {
             _displayTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-            _displayTimer.Tick += (s, a) => _displays.Refresh();
+            _displayTimer.Tick += (s, a) =>
+            {
+                _displays.Refresh();
+                if (_window.CurrentTab == Ui.MainWindow.StatusTab)
+                    _window.Status.RefreshTimes();
+            };
         }
 
         private void CreateTray()
@@ -321,6 +365,7 @@ namespace AutoTrigger
             _tray.ThemeChanged += () => ThemeController.Apply(_settings.Theme);
             _tray.DisplaysChanged += () => _displays.Refresh();
             _menu = new TrayMenu();
+            ShowErrors();
         }
 
         private void ShowWindow()
@@ -372,7 +417,10 @@ namespace AutoTrigger
             if (wanted)
             {
                 if (_window.CurrentTab == Ui.MainWindow.StatusTab)
+                {
                     _displays.Refresh();
+                    _window.Status.RefreshTimes();
+                }
                 _displayTimer.Start();
             }
             else
@@ -428,9 +476,21 @@ namespace AutoTrigger
                     return;
                 EngineSnapshot snapshot = _engine.Snapshot;
                 _window.Status.ShowEngine(snapshot);
+                _applicationsPage.ShowRunning(snapshot.Apps.Where(a => a.Running).Select(a => a.Id));
                 if (_tray != null)
+                {
                     _tray.Paused = snapshot.Paused;
+                    _tray.ShowOpen(OpenForTray(snapshot));
+                }
             }));
+        }
+
+        // The applications open now, except those that are not shown as running, the most recent first.
+        private KeyValuePair<Guid, string>[] OpenForTray(EngineSnapshot snapshot)
+        {
+            var hidden = new HashSet<Guid>(_settings.Applications.Where(a => !a.ShowAsOpen).Select(a => a.Id));
+            return snapshot.Apps.Where(a => a.Running && !hidden.Contains(a.Id)).OrderByDescending(a => a.OpenedAt)
+                .Select(a => new KeyValuePair<Guid, string>(a.Id, a.Name)).ToArray();
         }
 
         private void ShowMenu(NativeUi.POINT anchor)
@@ -503,13 +563,13 @@ namespace AutoTrigger
             switch (app.Launch)
             {
                 case LaunchKind.Profile:
-                    _engine.RunProfile(app.LaunchProfileId, EventKind.Started, from + " of " + app.Name, done);
+                    _engine.RunProfile(app.LaunchProfileId, EventKind.Started, from + " of " + app.DisplayName, done, app.Id);
                     break;
                 case LaunchKind.Program:
                     LaunchProgram(app, done);
                     break;
                 default:
-                    Log.Error($"{app.Name}: its Launch button runs nothing ({from})");
+                    Log.ErrorOf(ErrorOwner.ForLaunch(app.Id, null), $"{app.DisplayName}: its Launch button runs nothing ({from})");
                     done?.Invoke(false);
                     break;
             }
@@ -527,18 +587,18 @@ namespace AutoTrigger
                     string saved = desktop.Length == 0 ? null : WindowsShortcuts.Save(shortcut, desktop);
                     if (saved != null)
                     {
-                        Log.Info($"{app.Name}: desktop shortcut {Path.GetFileName(saved)} saved");
+                        Log.Info($"{app.DisplayName}: desktop shortcut {Path.GetFileName(saved)} saved");
                         return;
                     }
                     Log.Error(desktop.Length == 0
-                        ? $"{app.Name}: desktop shortcut not saved: this account has no Desktop folder"
-                        : $"{app.Name}: desktop shortcut not saved: {DesktopShortcut.MaxCopies} other shortcuts already have its name");
+                        ? $"{app.DisplayName}: desktop shortcut not saved: this account has no Desktop folder"
+                        : $"{app.DisplayName}: desktop shortcut not saved: {DesktopShortcut.MaxCopies} other shortcuts already have its name");
                     reason = desktop.Length == 0 ? (Func<string>)(() => Texts.NoDesktopFolder) : () => Texts.ShortcutNamesTaken;
                 }
                 catch (Exception ex)
                 {
                     // The shell's COM errors are not documented, and this thread must not end AutoTrigger.
-                    Log.Error($"{app.Name}: desktop shortcut not saved", ex);
+                    Log.Error($"{app.DisplayName}: desktop shortcut not saved", ex);
                     reason = () => ex.Message;
                 }
                 // Texts are read on the UI thread, where the language of the window is set.
@@ -559,13 +619,13 @@ namespace AutoTrigger
                 done?.Invoke(!t.IsFaulted);
                 if (!t.IsFaulted)
                 {
-                    Log.Info($"{app.Name} launched from AutoTrigger");
+                    Log.Info($"{app.DisplayName} launched from AutoTrigger");
                     return;
                 }
-                string message = t.Exception.GetBaseException().Message;
-                Log.Error($"{app.Name} cannot be launched: {message}");
+                Exception error = t.Exception.GetBaseException();
+                Log.ErrorOf(ErrorOwner.ForLaunch(app.Id, Path.GetFileName(path)), $"{app.DisplayName} cannot be launched: {Log.MessageOf(error)}");
                 Dispatcher.BeginInvoke(new Action(() =>
-                    MessageDialog.Show(_window, Texts.LaunchFailedTitle, Texts.LaunchFailed(app.Name, message), Texts.Ok)));
+                    MessageDialog.Show(_window, Texts.LaunchFailedTitle, Texts.LaunchFailed(app.DisplayName, error.Message), Texts.Ok)));
             }, TaskScheduler.Default);
         }
 
@@ -628,6 +688,7 @@ namespace AutoTrigger
                 return;
             _exiting = true;
             Log.Info("AutoTrigger is closing");
+            Log.ErrorWritten -= OnErrorWritten;
             try
             {
                 _displayTimer?.Stop();

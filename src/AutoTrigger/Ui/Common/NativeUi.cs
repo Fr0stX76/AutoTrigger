@@ -128,7 +128,9 @@ namespace AutoTrigger.Ui
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool GetCursorPos(out POINT point);
 
+        public const uint MONITOR_DEFAULTTOPRIMARY = 1;
         public const uint MONITOR_DEFAULTTONEAREST = 2;
+        public const int MDT_EFFECTIVE_DPI = 0;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct MONITORINFO
@@ -149,13 +151,18 @@ namespace AutoTrigger.Ui
         [DllImport("user32.dll")]
         public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
 
+        [DllImport("shcore.dll")]
+        public static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
 
         public const uint SWP_NOSIZE = 0x0001;
+        public const uint SWP_NOMOVE = 0x0002;
         public const uint SWP_NOZORDER = 0x0004;
         public const uint SWP_NOACTIVATE = 0x0010;
+        public const uint SWP_SHOWWINDOW = 0x0040;
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -168,9 +175,6 @@ namespace AutoTrigger.Ui
 
         [DllImport("user32.dll")]
         public static extern int GetSystemMetricsForDpi(int index, uint dpi);
-
-        [DllImport("user32.dll")]
-        public static extern uint GetDpiForWindow(IntPtr hwnd);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowW")]
         public static extern IntPtr FindWindow(string className, string windowName);

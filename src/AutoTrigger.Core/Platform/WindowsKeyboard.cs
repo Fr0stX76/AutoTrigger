@@ -163,7 +163,7 @@ namespace AutoTrigger.Core.Platform
             }
         }
 
-        private static bool Send(int key, bool up)
+        internal static bool Send(int key, bool up)
         {
             uint flags = up ? Native.KEYEVENTF_KEYUP : 0;
             if (KeyNames.IsExtended(key))

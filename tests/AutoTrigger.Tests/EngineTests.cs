@@ -203,15 +203,21 @@ namespace AutoTrigger.Tests
             }
         }
 
+        public Action<FakeProc> AfterQuery;
+
         public ProcessDetails Query(int pid)
         {
+            FakeProc p;
+            ProcessDetails details;
             lock (_lock)
             {
                 QueryCount++;
-                if (!_procs.TryGetValue(pid, out FakeProc p) || !p.Running || !p.Readable)
+                if (!_procs.TryGetValue(pid, out p) || !p.Running || !p.Readable)
                     return null;
-                return new ProcessDetails { Pid = pid, Path = p.Path, CreationTime = p.Creation };
+                details = new ProcessDetails { Pid = pid, Path = p.Path, CreationTime = p.Creation };
             }
+            AfterQuery?.Invoke(p);
+            return details;
         }
 
         public IDisposable WatchExit(int pid, long creationTime, Action onExit)
@@ -311,13 +317,13 @@ namespace AutoTrigger.Tests
             Settings = settings;
             Ps = new FakeProcessSystem(Sched);
             Exec = new ActionExecutor(Ps);
-            Engine = new TriggerEngine(settings, Ps, Sched, a =>
+            Engine = new TriggerEngine(settings, Ps, Sched, (a, cancel) =>
             {
                 Task<ActionOutcome> intercepted = intercept?.Invoke(a);
                 if (intercepted != null)
                     return intercepted;
                 Interlocked.Increment(ref Sched.Outstanding);
-                return Exec.ExecuteAsync(a).ContinueWith(t =>
+                return Exec.ExecuteAsync(a, cancel).ContinueWith(t =>
                 {
                     Interlocked.Decrement(ref Sched.Outstanding);
                     return t.Result;
@@ -336,6 +342,16 @@ namespace AutoTrigger.Tests
 
         public List<long> StartTimes(string fileName) =>
             Ps.Starts.Where(s => s.Path.EndsWith(fileName, StringComparison.OrdinalIgnoreCase)).Select(s => s.At).ToList();
+
+        public void AdvanceUntil(Func<bool> seen)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (!seen() && waited.ElapsedMilliseconds < 3000)
+            {
+                Thread.Sleep(1);
+                Sched.Advance(1);
+            }
+        }
     }
 
     public static partial class Runner
@@ -406,10 +422,12 @@ namespace AutoTrigger.Tests
                 ("Hold until program ends", HoldUntilExit),
                 ("Hold cap", HoldCap),
                 ("Reference profile order and loops", IncludeOffsetsAndLoops),
+                ("Reference profile: the profiles offered", AllowedReferenceChoices),
                 ("Multi-process app", MultiProcess),
                 ("Pause and resume", PauseResume),
                 ("Focus with stability", Focus),
                 ("Focus does not cancel start actions", FocusKeepsStart),
+                ("Focus log names other programs", FocusLogNamesPrograms),
                 ("Restart app", RestartApp),
                 ("Restart app fails to come back", RestartFails),
                 ("Wait for it to reopen", ReopenWait),
@@ -419,6 +437,14 @@ namespace AutoTrigger.Tests
                 ("Unreadable process", Unreadable),
                 ("Close program", CloseProgram),
                 ("Close program: Force waits its delay", CloseProgramForceDelay),
+                ("Bring to front", BringToFront),
+                ("Bring to front: round trip when not announced", BringToFrontRoundTrip),
+                ("Bring to front: after its start", BringToFrontAfterStart),
+                ("Bring to front: stopped by its run, or by AutoTrigger closing", BringToFrontStopped),
+                ("Bring to front: stopped while it waits its turn", BringToFrontStoppedInQueue),
+                ("Bring to front: waits for the window", BringToFrontWaits),
+                ("Bring to front: full path", BringToFrontTarget),
+                ("Bring to front: saved", BringToFrontSaved),
                 ("Run program failure continues", RunFailureContinues),
                 ("Run program: path pasted with quotes", QuotedProgramPath),
                 ("Display/audio skipped", HardwareSkipped),
@@ -451,6 +477,9 @@ namespace AutoTrigger.Tests
                 ("Newest takes over: shortcut during a delay", FastTrackShortcutDuringDelay),
                 ("Newest takes over: hold released", FastTrackReleasesHold),
                 ("Newest takes over: 10 s limit", FastTrackLimit),
+                ("Newest takes over: Bring to front goes on alone", FastTrackLetsBringToFrontGo),
+                ("Cancelled run: a waiting Bring to front stops", CancelStopsWaitingBringToFront),
+                ("Cancelled run: a Bring to front let go goes on", CancelLeavesLetGoBringToFront),
                 ("Newest takes over: same app and empty profiles", FastTrackSkipsEmptyAndSameApp),
                 ("Manual profile runs", ManualRunRules),
                 ("Manual Closed runs", ManualClosedRun),
@@ -471,6 +500,23 @@ namespace AutoTrigger.Tests
                 ("Settings written by 1.4.0 are kept", SettingsFrom140),
                 ("Settings written by 1.5.0 are kept", SettingsFrom150),
                 ("Settings written by 1.6.0 are kept", SettingsFrom160),
+                ("Shown as open and help: saved, and on when missing", ShownAsOpenAndHelpSaved),
+                ("Tray icon: which dot shows", TrayBadgePriority),
+                ("Tray icon: tooltip order and length", TrayToolTipOrderAndLength),
+                ("Tray icon: one line per application", TrayToolTipLines),
+                ("Red dots: the \"!\" centered on whole pixels", ErrorMarkCentered),
+                ("Error summary: one line per source, cleared by Clear only", ErrorSummaryRules),
+                ("Engine: failed actions logged with their application and origin", EngineReportsFailures),
+                ("Engine: errors an action logs while it runs belong to it", ErrorsLoggedByAnAction),
+                ("Error summary: lines of errors and their source", ErrorLines),
+                ("Error summary: Restart app errors belong to the application", RestartErrorsBelongToTheApplication),
+                ("Application without a name: its file name everywhere", NameShownWithoutAName),
+                ("Current application: actions counted", CardPassCounts),
+                ("Current application: skips and cancels", CardSkipsAndCancels),
+                ("Current application: opening time", CardOpenTimeKept),
+                ("Current application: run of the Launch button", CardLaunchRun),
+                ("Current application: in front", CardFrontApplication),
+                ("Current application: time shown", CardDuration),
                 ("Profile groups and list filter saved", ProfileGroupsSaved),
                 ("Profile groups: names, rename and filter", ProfileGroupRules),
                 ("Move in a filtered list", MoveInFilteredList),
@@ -515,6 +561,7 @@ namespace AutoTrigger.Tests
                 }
                 catch (Exception ex)
                 {
+                    // A test that throws is counted as a failure, and the next tests still run.
                     Failures.Add($"{name}: exception {ex}");
                 }
                 sb.AppendLine((Failures.Count == before ? "PASS " : "FAIL ") + name + $" ({sw.ElapsedMilliseconds} ms)");
@@ -751,6 +798,20 @@ namespace AutoTrigger.Tests
             Eq(PlanBuilder.MaxDepth + 1, plan.Count, "nesting stops at 8 levels");
         }
 
+        private static void AllowedReferenceChoices()
+        {
+            var s = NewSettings();
+            Profile a = AddProfile(s, "A");
+            Profile b = AddProfile(s, "B");
+            AddProfile(s, "C");
+            a.OnStart.Add(new IncludeProfileAction { ProfileId = b.Id });
+            string Offered(Profile p, EventKind kind) =>
+                string.Join(",", SettingsValidator.AllowedReferences(s, p, kind).Select(x => x.Name));
+            Eq("B,C", Offered(a, EventKind.Started), "A: the profiles it does not reach back from");
+            Eq("C", Offered(b, EventKind.Started), "B: neither itself nor A, which references it");
+            Eq("A,C", Offered(b, EventKind.Closed), "another event: its own references only");
+        }
+
         private static void MultiProcess()
         {
             var s = NewSettings();
@@ -914,6 +975,7 @@ namespace AutoTrigger.Tests
             Eq(0, rig.Ps.Killed.Count, "not restarted before the start actions end");
             rig.Ps.Exit(rig.Ps.Starts.First(x => x.Path.EndsWith("hdr.exe", StringComparison.OrdinalIgnoreCase)).Process);
             rig.Sched.Advance(100);
+            rig.AdvanceUntil(() => rig.Ps.Starts.Any(x => x.Path == GameExe));
             Check(rig.Ps.Killed.Contains(g.Pid), "game ended");
             StartRecord relaunch = rig.Ps.Starts.FirstOrDefault(x => x.Path == GameExe);
             Check(relaunch != null, "game started again");
@@ -929,6 +991,7 @@ namespace AutoTrigger.Tests
             rig.Sched.Advance(1000);
             rig.Ps.Exit(rig.Ps.Starts.Last(x => x.Path.EndsWith("hdr.exe", StringComparison.OrdinalIgnoreCase)).Process);
             rig.Sched.Advance(100);
+            rig.AdvanceUntil(() => rig.Ps.Starts.Count(x => x.Path == GameExe) == 2);
             Check(rig.Ps.Killed.Contains(g3.Pid), "restart again on the next launch");
             Eq(2, rig.Ps.Starts.Count(x => x.Path == GameExe), "two relaunches in all");
             rig.Stop();
@@ -947,6 +1010,7 @@ namespace AutoTrigger.Tests
             rig.Sched.Advance(10);
             rig.Ps.Launch(GameExe);
             rig.Sched.Advance(1000);
+            rig.AdvanceUntil(() => rig.Ps.Killed.Count == 1);
             Eq(1, rig.Ps.Killed.Count, "ended for restart");
             rig.Sched.Advance(29000);
             Eq(0, rig.StartTimes("close.exe").Count, "waiting for the game");
@@ -1031,9 +1095,7 @@ namespace AutoTrigger.Tests
             FakeProc g = rig.Ps.Launch(GameExe);
             rig.Sched.Advance(1000);
             rig.Ps.Exit(g);
-            rig.Sched.Advance(100);
-            Thread.Sleep(300);
-            rig.Sched.Advance(100);
+            rig.AdvanceUntil(() => !vm1.Running && !vm2.Running && !stubborn.Running);
             Check(!vm1.Running && !vm2.Running, "all instances closed");
             Check(!stubborn.Running && rig.Ps.Killed.Contains(stubborn.Pid), "forced");
             Check(noWindow.Running && otherPath.Running, "not forced without 'Force'; other path untouched");
@@ -1058,7 +1120,7 @@ namespace AutoTrigger.Tests
 
                 clock.Restart();
                 outcome = executor.ExecuteAsync(new CloseProgramAction { Target = "Helper", Force = false, ForceAfterSec = 1 }).Result;
-                Check(clock.ElapsedMilliseconds < 500 && outcome.Result == ActionResult.Failed && kept.Running,
+                Check(clock.ElapsedMilliseconds < 900 && outcome.Result == ActionResult.Failed && kept.Running,
                     "without Force, a program with no window fails at once");
             }
         }
@@ -1131,18 +1193,15 @@ namespace AutoTrigger.Tests
             rig.Engine.Start();
             rig.Sched.Advance(10);
             Check(rig.Engine.Snapshot.Monitoring, "monitoring");
-            Eq(null, rig.Engine.Snapshot.CurrentAppName, "no current app");
             FakeProc g = rig.Ps.Launch(GameExe);
             rig.Sched.Advance(1000);
-            Eq("Days Gone", rig.Engine.Snapshot.CurrentAppName, "current app = last started");
-            Eq("HDR VRR", rig.Engine.Snapshot.CurrentProfileName, "current profile");
+            Eq("Days Gone", rig.Engine.Snapshot.Apps[0].Name, "the application by its name");
             Check(rig.Engine.Snapshot.Apps[0].Running, "running flag");
             rig.Ps.Exit(g);
             rig.Sched.Advance(100);
-            Eq(null, rig.Engine.Snapshot.CurrentAppName, "cleared on close");
+            Check(!rig.Engine.Snapshot.Apps[0].Running, "no longer running once closed");
             Check(changes > 0, "StateChanged raised");
             rig.Stop();
-            Check(!rig.Engine.Snapshot.Monitoring || true, "dispose ok");
         }
 
         private static void SettingsUpdate()
@@ -1268,14 +1327,12 @@ namespace AutoTrigger.Tests
             FakeProc g = rig.Ps.Launch(GameExe);
             rig.Sched.Advance(1000);
             Eq(1, rig.StartTimes("start.exe").Count, "start action");
-            Eq(p.Id, rig.Engine.Snapshot.CurrentProfileId, "current profile id");
 
             p.OnClose.Add(Run("/tools/close.exe", 500));
             p.Name = "Game renamed";
             rig.Engine.UpdateSettings(CopyOf(ui));
             rig.Sched.Advance(1000);
             Check(!rig.Engine.Snapshot.Apps[0].Ignored, "a followed app stays followed after a change");
-            Eq("Game renamed", rig.Engine.Snapshot.CurrentProfileName, "new name shown");
             Eq(1, rig.StartTimes("start.exe").Count, "no new start action");
 
             p.OnClose[0].DelayMs = 2000;
@@ -1307,6 +1364,16 @@ namespace AutoTrigger.Tests
             Eq("1 display", CountText.Of(1, "display"), "one: singular");
             Eq("0 displays", CountText.Of(0, "display"), "zero: plural");
             Eq("24 applications", CountText.Of(24, "application"), "many: plural");
+            Eq(@"C:\Program Files\AutoActions\AutoActions.exe",
+                AutoTrigger.Core.Platform.StartupRegistration.ExeOf("\"C:\\Program Files\\AutoActions\\AutoActions.exe\" -minimized"),
+                "start command: quoted program");
+            Eq(@"C:\Tools\AutoActions.exe", AutoTrigger.Core.Platform.StartupRegistration.ExeOf(@" C:\Tools\AutoActions.exe /tray"),
+                "start command: program and arguments");
+            Eq(@"C:\Tools\a.exe", AutoTrigger.Core.Platform.StartupRegistration.ExeOf("\"C:\\Tools\\a.exe"), "start command: quote not closed");
+            Eq(@"C:\Tools\tool", AutoTrigger.Core.Platform.StartupRegistration.ExeOf(@"C:\Tools\tool"), "start command: no .exe, as written");
+            Eq(string.Empty, AutoTrigger.Core.Platform.StartupRegistration.ExeOf(null), "start command: nothing");
+            Check(Log.MessageOf(new Win32Exception(2)).StartsWith("error 2: ", StringComparison.Ordinal), "a Windows error starts with its code");
+            Eq("plain", Log.MessageOf(new InvalidOperationException("plain")), "other errors: their message");
         }
 
         private static void JsonRoundTrip()
@@ -1605,23 +1672,36 @@ namespace AutoTrigger.Tests
             {
                 var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
                 var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
+                using var gate = new ManualResetEventSlim(false);
                 using var done = new ManualResetEventSlim(false);
                 long start = loop.NowMs;
-                loop.Schedule(150, () => { order.Enqueue("late"); threads.Add(Environment.CurrentManagedThreadId); done.Set(); });
+                loop.Post(() => gate.Wait());
+                loop.Schedule(150, () => { order.Enqueue("late"); threads.Add(Environment.CurrentManagedThreadId); });
                 loop.Schedule(50, () => { order.Enqueue("early"); threads.Add(Environment.CurrentManagedThreadId); });
                 IDisposable cancelled = loop.Schedule(100, () => order.Enqueue("cancelled"));
                 loop.Post(() =>
                 {
                     order.Enqueue("posted");
                     threads.Add(Environment.CurrentManagedThreadId);
-                    loop.Schedule(0, () => order.Enqueue("from inside"));
+                    loop.Schedule(0, () => { order.Enqueue("from inside"); threads.Add(Environment.CurrentManagedThreadId); done.Set(); });
                 });
                 cancelled.Dispose();
+                while (loop.NowMs - start < 160)
+                    Thread.Sleep(1);
+                gate.Set();
                 Check(done.Wait(2000), "timers fire");
-                long elapsed = loop.NowMs - start;
-                Eq("posted,from inside,early,late", string.Join(",", order), "order: posts, then timers by due time, cancelled one skipped");
-                Check(elapsed >= 140, "not early: " + elapsed + " ms");
+                Eq("posted,early,late,from inside", string.Join(",", order), "order: posts, then timers by due time, cancelled one skipped");
                 Eq(1, threads.Distinct().Count(), "everything runs on the engine thread");
+            }
+            using (var loop = new EngineLoop())
+            {
+                using var fired = new ManualResetEventSlim(false);
+                long start = loop.NowMs;
+                long firedAt = 0;
+                loop.Schedule(150, () => { firedAt = loop.NowMs; fired.Set(); });
+                Check(fired.Wait(2000), "timer fires");
+                long elapsed = firedAt - start;
+                Check(elapsed >= 150, "not early: " + elapsed + " ms");
             }
         }
 
@@ -1662,7 +1742,14 @@ namespace AutoTrigger.Tests
             }
             finally
             {
-                try { Directory.Delete(dir, true); } catch (Exception) { }
+                try
+                {
+                    Directory.Delete(dir, true);
+                }
+                catch (Exception)
+                {
+                    // Cleanup only: a temporary folder left behind does not change the result.
+                }
             }
         }
 

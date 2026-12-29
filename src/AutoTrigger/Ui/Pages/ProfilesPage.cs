@@ -234,7 +234,7 @@ namespace AutoTrigger.Ui
             foreach (Profile profile in Visible())
             {
                 TextBlock name = Res.Text(DisplayName(profile));
-                var row = new ListRow(name, new Thickness(12, 7, 12, 7)) { IsSelected = profile.Id == _selectedId };
+                var row = new ListRow(name, new Thickness(12, 7, 12, 7), name) { IsSelected = profile.Id == _selectedId };
                 Guid id = profile.Id;
                 row.Clicked += () => SelectFromList(id);
                 _rows[id] = row;
@@ -343,6 +343,9 @@ namespace AutoTrigger.Ui
             Profile profile = _rows.ContainsKey(_selectedId) ? Settings.FindProfile(_selectedId) : null;
             if (profile == null)
                 return;
+            if (MessageDialog.Show(_owner(), Texts.Delete, Texts.DeleteProfileConfirm(DisplayName(profile)), Texts.Delete,
+                Texts.Cancel) != DialogChoice.Primary)
+                return;
 
             _selectedId = NeighbourShown(profile);
             Settings.RemoveProfile(profile);
@@ -375,8 +378,8 @@ namespace AutoTrigger.Ui
             _nameBox = Kit.TextField(profile.Name, text =>
             {
                 profile.Name = text;
-                if (_rows.TryGetValue(profile.Id, out ListRow row) && row.Child is Grid g && g.Children.Count > 1 && g.Children[1] is TextBlock t)
-                    t.Text = DisplayName(profile);
+                if (_rows.TryGetValue(profile.Id, out ListRow row))
+                    row.Label.Text = DisplayName(profile);
                 _settings.Commit();
             });
             Kit.AddPair(top, Res.Text(Texts.Name), _nameBox, 14);
@@ -387,9 +390,12 @@ namespace AutoTrigger.Ui
                 _settings.Commit();
             }, Texts.RestartApp);
             restart.HorizontalAlignment = HorizontalAlignment.Left;
-            Kit.AddPair(top, Res.Text(Texts.RestartApp), restart, 14);
-            AddShortcut(top, profile, EventKind.Started, Texts.KeyboardShortcutStarted);
-            AddShortcut(top, profile, EventKind.Closed, Texts.KeyboardShortcutClosed);
+            TextBlock restartLabel = Res.Text(Texts.RestartApp);
+            Kit.AddPair(top, restartLabel, restart, 14);
+            Help.Attach(restartLabel, Texts.HelpRestartApp);
+            Help.Attach(restart, Texts.HelpRestartApp, restart);
+            AddShortcut(top, profile, EventKind.Started, Texts.KeyboardShortcutStarted, Texts.HelpShortcutStarted);
+            AddShortcut(top, profile, EventKind.Closed, Texts.KeyboardShortcutClosed, Texts.HelpShortcutClosed);
             content.Children.Add(top);
 
             content.Children.Add(Kit.Separator(new Thickness(0, 20, 0, 0)));
@@ -413,11 +419,14 @@ namespace AutoTrigger.Ui
             _editorHost.Child = Res.Card(content, Spacing.Panel);
         }
 
-        private void AddShortcut(Grid top, Profile profile, EventKind kind, string label)
+        private void AddShortcut(Grid top, Profile profile, EventKind kind, string label, string help)
         {
             TextBlock shortcutLabel = Res.Text(label);
             var shortcut = new ShortcutEditor(profile, kind, _settings, _hotkeys);
             Kit.AddPair(top, shortcutLabel, shortcut, 14);
+            Kit.LabelFor(shortcut.Box, shortcutLabel);
+            Help.Attach(shortcutLabel, help);
+            Help.Attach(shortcut, help, shortcut.Box);
             shortcutLabel.VerticalAlignment = VerticalAlignment.Top;
             shortcutLabel.Margin = new Thickness(0, 14 + 7, 0, 0);
             shortcut.VerticalAlignment = VerticalAlignment.Top;

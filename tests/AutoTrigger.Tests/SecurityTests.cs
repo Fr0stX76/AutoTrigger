@@ -53,10 +53,10 @@ namespace AutoTrigger.Tests
 
         private static void UserProfileHidden()
         {
-            const string profile = @"C:\Users\Dominic";
-            Eq(@"%USERPROFILE%\Games\a.exe started", Log.HideUserProfile(@"C:\Users\Dominic\Games\a.exe started", profile), "profile folder hidden");
-            Eq(@"%USERPROFILE%\a and %USERPROFILE%\b", Log.HideUserProfile(@"c:\users\dominic\a and C:\USERS\DOMINIC\b", profile), "every occurrence, any case");
-            Eq(@"C:\Users\Dominique\a", Log.HideUserProfile(@"C:\Users\Dominique\a", profile), "a longer name is another folder");
+            const string profile = @"C:\Users\Alex";
+            Eq(@"%USERPROFILE%\Games\a.exe started", Log.HideUserProfile(@"C:\Users\Alex\Games\a.exe started", profile), "profile folder hidden");
+            Eq(@"%USERPROFILE%\a and %USERPROFILE%\b", Log.HideUserProfile(@"c:\users\alex\a and C:\USERS\ALEX\b", profile), "every occurrence, any case");
+            Eq(@"C:\Users\Alexandra\a", Log.HideUserProfile(@"C:\Users\Alexandra\a", profile), "a longer name is another folder");
             Eq("%USERPROFILE%", Log.HideUserProfile(profile, profile), "the folder alone");
             Eq(@"D:\Games\a.exe", Log.HideUserProfile(@"D:\Games\a.exe", profile), "other paths unchanged");
             Eq("x", Log.HideUserProfile("x", string.Empty), "no profile: unchanged");

@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Runtime.InteropServices;
+using POINT = AutoTrigger.Ui.NativeUi.POINT;
+using RECT = AutoTrigger.Ui.NativeUi.RECT;
 
 namespace AutoTrigger.Ui
 {
@@ -10,11 +12,6 @@ namespace AutoTrigger.Ui
             public const uint WS_POPUP = 0x80000000;
             public const int WS_EX_TOOLWINDOW = 0x00000080;
 
-            public const uint SWP_NOSIZE = 0x0001;
-            public const uint SWP_NOMOVE = 0x0002;
-            public const uint SWP_NOZORDER = 0x0004;
-            public const uint SWP_NOACTIVATE = 0x0010;
-            public const uint SWP_SHOWWINDOW = 0x0040;
             public const int SW_HIDE = 0;
 
             public const uint WM_NULL = 0x0000;
@@ -74,30 +71,12 @@ namespace AutoTrigger.Ui
             public const int COLOR_HIGHLIGHTTEXT = 14;
             public const int COLOR_GRAYTEXT = 17;
 
-            public const uint MONITOR_DEFAULTTONEAREST = 2;
-            public const int MDT_EFFECTIVE_DPI = 0;
             public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
             public const int DWMWCP_ROUNDSMALL = 3;
 
             public delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
             public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
-
-            [StructLayout(LayoutKind.Sequential)]
-            public struct POINT
-            {
-                public int X;
-                public int Y;
-            }
-
-            [StructLayout(LayoutKind.Sequential)]
-            public struct RECT
-            {
-                public int Left;
-                public int Top;
-                public int Right;
-                public int Bottom;
-            }
 
             [StructLayout(LayoutKind.Sequential)]
             public struct SIZE
@@ -241,10 +220,6 @@ namespace AutoTrigger.Ui
 
             [DllImport("user32.dll")]
             [return: MarshalAs(UnmanagedType.Bool)]
-            public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
-
-            [DllImport("user32.dll")]
-            [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool ShowWindow(IntPtr hwnd, int command);
 
             [DllImport("user32.dll")]
@@ -257,10 +232,6 @@ namespace AutoTrigger.Ui
             [DllImport("user32.dll")]
             [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
-
-            [DllImport("user32.dll")]
-            [return: MarshalAs(UnmanagedType.Bool)]
-            public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
 
             [DllImport("user32.dll")]
             [return: MarshalAs(UnmanagedType.Bool)]
@@ -282,9 +253,6 @@ namespace AutoTrigger.Ui
 
             [DllImport("user32.dll")]
             public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
-
-            [DllImport("user32.dll")]
-            public static extern IntPtr MonitorFromPoint(POINT point, uint flags);
 
             [DllImport("user32.dll")]
             public static extern IntPtr GetDC(IntPtr hwnd);
@@ -315,9 +283,6 @@ namespace AutoTrigger.Ui
 
             [DllImport("kernel32.dll")]
             public static extern uint GetCurrentThreadId();
-
-            [DllImport("shcore.dll")]
-            public static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
 
             [DllImport("dwmapi.dll")]
             public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

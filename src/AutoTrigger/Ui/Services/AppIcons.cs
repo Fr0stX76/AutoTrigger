@@ -417,7 +417,7 @@ namespace AutoTrigger.Ui
                 image.Freeze();
                 return image;
             }
-            catch (Exception)
+            catch (Exception ex) when (IsImageError(ex))
             {
                 // A truncated or foreign cache file fails to decode in various ways; the icon is then extracted again.
                 return null;

@@ -14,7 +14,7 @@ namespace AutoTrigger.Core.Engine
 
         private readonly IProcessSystem _processes;
         private readonly IEngineScheduler _scheduler;
-        private readonly Func<ProfileAction, Task<ActionOutcome>> _execute;
+        private readonly Func<ProfileAction, CancellationToken, Task<ActionOutcome>> _execute;
         private readonly IForegroundSource _foreground;
 
         private readonly Dictionary<Guid, AppState> _apps = new Dictionary<Guid, AppState>();
@@ -32,11 +32,14 @@ namespace AutoTrigger.Core.Engine
         private bool _rebaseline;
         private int _snapshotErrors;
         private AppState _focusApp;
-        private AppState _lastStarted;
+        // The application in front for the Status page: AutoTrigger's own window does not take it away, so it is
+        // still the one left to come and look at the page. The focus events keep following the real focus.
+        private AppState _frontApp;
+        private bool _publishSoon;
         private volatile EngineSnapshot _snapshot = EngineSnapshot.Empty;
 
         public TriggerEngine(AppSettings settings, IProcessSystem processes, IEngineScheduler scheduler,
-            Func<ProfileAction, Task<ActionOutcome>> execute, IForegroundSource foreground)
+            Func<ProfileAction, CancellationToken, Task<ActionOutcome>> execute, IForegroundSource foreground)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _processes = processes ?? throw new ArgumentNullException(nameof(processes));
@@ -89,7 +92,9 @@ namespace AutoTrigger.Core.Engine
             RebuildIndex();
             _rebaseline = true;
             Poll();
-            _focusApp = ResolveForeground(false);
+            _focusApp = ResolveForeground(false, out _, out _focusProgram, out int pid);
+            if (pid != OwnProcessId)
+                _frontApp = _focusApp;
             if (_foreground != null)
                 _foreground.Changed += OnForegroundChanged;
             SchedulePoll();
@@ -132,7 +137,9 @@ namespace AutoTrigger.Core.Engine
                         Log.Info($"{app.Name} is running: ignored until it closes");
                     }
                 }
-                _focusApp = ResolveForeground(false);
+                _focusApp = ResolveForeground(false, out _, out _focusProgram, out int pid);
+                if (pid != OwnProcessId)
+                    _frontApp = _focusApp;
                 Log.Info("Monitoring resumed");
             }
             Publish();
@@ -234,8 +241,15 @@ namespace AutoTrigger.Core.Engine
                 _pollTimer = null;
                 if (!_running)
                     return;
-                Poll();
-                SchedulePoll();
+                try
+                {
+                    Poll();
+                }
+                finally
+                {
+                    // An unexpected error in one pass, logged by EngineLoop, must not stop the detection.
+                    SchedulePoll();
+                }
             });
         }
 
@@ -401,6 +415,9 @@ namespace AutoTrigger.Core.Engine
             if (baseline || _paused)
             {
                 app.Ignored = true;
+                app.OpenedAt = OpenedAt(tracked.CreationTime);
+                app.Pass = null;
+                app.PendingLaunch = null;
                 Log.Info(baseline
                     ? $"{app.Name} was already running: ignored until it closes"
                     : $"{app.Name} started while monitoring is paused: ignored until it closes");
@@ -413,9 +430,15 @@ namespace AutoTrigger.Core.Engine
             app.LaunchPath = known.Path;
             app.LaunchPid = tracked.Pid;
             app.StartedAtMs = _scheduler.NowMs;
-            _lastStarted = app;
+            app.OpenedAt = DateTime.UtcNow;
+            // The run of a Launch button or desktop shortcut that started it is the last one with actions so far.
+            app.Pass = app.PendingLaunch;
+            app.PendingLaunch = null;
             Fire(app, EventKind.Started, $", pid {tracked.Pid}{SeenAfter(tracked.CreationTime)}");
         }
+
+        private static DateTime OpenedAt(long creationTime) =>
+            creationTime > 0 ? DateTime.FromFileTimeUtc(creationTime) : DateTime.UtcNow;
 
         private static string SeenAfter(long creationTime)
         {
@@ -453,6 +476,8 @@ namespace AutoTrigger.Core.Engine
 
             if (_focusApp == app)
                 _focusApp = null;
+            if (_frontApp == app)
+                _frontApp = null;
 
             if (app.Restart != null)
             {
@@ -504,6 +529,8 @@ namespace AutoTrigger.Core.Engine
                 app.Ignored = false;
                 if (_focusApp == app)
                     _focusApp = null;
+                if (_frontApp == app)
+                    _frontApp = null;
             }
         }
 
@@ -519,9 +546,18 @@ namespace AutoTrigger.Core.Engine
                 _known.Remove(known.Pid);
             if (_focusApp == app)
                 _focusApp = null;
-            if (_lastStarted == app)
-                _lastStarted = null;
+            if (_frontApp == app)
+                _frontApp = null;
             _apps.Remove(app.Entry.Id);
+        }
+
+        // A focus change with nothing to run comes with every Alt+Tab: a step, not an event of the session.
+        private static void LogEvent(bool lifecycle, bool hasActions, string line)
+        {
+            if (lifecycle || hasActions)
+                Log.Info(line);
+            else
+                Log.Detailed(line);
         }
 
         private static bool IsFollowed(AppState app) => !app.Ignored && app.Restart == null && app.Processes.Count > 0;
@@ -545,23 +581,26 @@ namespace AutoTrigger.Core.Engine
             Profile profile = _settings.FindProfile(app.Entry.ProfileId);
             if (profile == null)
             {
-                Log.Info($"{app.Name} {EventNames.Of(kind)}{detail}: no profile assigned");
+                LogEvent(lifecycle, false, $"{app.Name} {EventNames.Of(kind)}{detail}: no profile assigned");
                 Publish();
                 return;
             }
 
             List<PlannedAction> plan = PlanBuilder.Build(_settings, profile, kind);
-            Log.Info($"{app.Name} {EventNames.Of(kind)}{detail}: profile '{profile.Name}', {CountText.Of(plan.Count, "action")}");
+            LogEvent(lifecycle, plan.Count > 0,
+                $"{app.Name} {EventNames.Of(kind)}{detail}: profile '{profile.Name}', {CountText.Of(plan.Count, "action")}");
 
             if (kind == EventKind.Started && profile.RestartApp)
                 ReadLaunchArguments(app);
 
             var run = new EventRun(_scheduler, _execute, $"{app.Name} / {EventNames.Of(kind)}", reason, kind, profile, plan,
-                r => RunFinished(app, r));
+                r => RunFinished(app, r)) { AppId = app.Entry.Id, Origin = RunOrigin.Event };
             if (lifecycle)
                 app.LifeRun = run;
             else
                 app.FocusRun = run;
+            if (kind == EventKind.Started && run.HasActions)
+                FollowPass(app, run);
             Begin(run, AppSource(app));
             Publish();
         }
@@ -592,28 +631,46 @@ namespace AutoTrigger.Core.Engine
             CheckWaiting();
         }
 
+        private void FollowPass(AppState app, EventRun run)
+        {
+            app.Pass = run;
+            run.Changed = r => PublishSoon();
+        }
+
+        // Runs report each action; one status update covers all that happen together.
+        private void PublishSoon()
+        {
+            if (_publishSoon)
+                return;
+            _publishSoon = true;
+            _scheduler.Post(() =>
+            {
+                _publishSoon = false;
+                if (!_stopped)
+                    Publish();
+            });
+        }
+
+        private static PassStatus PassOf(EventRun run) => run == null ? null
+            : new PassStatus(run.Total, run.Done, run.Succeeded, run.Failed, run.IsFinished, run.Current);
+
         private void Publish()
         {
             var apps = new List<AppStatus>(_settings.Applications.Count);
             foreach (AppEntry entry in _settings.Applications)
             {
                 _apps.TryGetValue(entry.Id, out AppState state);
-                apps.Add(new AppStatus(entry.Id, entry.Name,
-                    state != null && state.Processes.Count > 0,
+                bool running = state != null && state.Processes.Count > 0;
+                apps.Add(new AppStatus(entry.Id, entry.DisplayName,
+                    running,
                     state != null && state.Ignored,
-                    state != null && state == _focusApp));
+                    state != null && state == _focusApp,
+                    running ? state.OpenedAt : default,
+                    running && state == _frontApp,
+                    running ? PassOf(state.Pass) : null));
             }
 
-            AppState current = null;
-            if (_focusApp != null && IsShown(_focusApp))
-                current = _focusApp;
-            else if (_lastStarted != null && IsShown(_lastStarted))
-                current = _lastStarted;
-            Profile profile = current == null ? null : _settings.FindProfile(current.Entry.ProfileId);
-
-            _snapshot = new EngineSnapshot(_running, _paused, apps,
-                current?.Entry.Id ?? Guid.Empty, current?.Name,
-                profile?.Id ?? Guid.Empty, profile?.Name);
+            _snapshot = new EngineSnapshot(_running, _paused, apps);
             try
             {
                 StateChanged?.Invoke();
@@ -624,9 +681,6 @@ namespace AutoTrigger.Core.Engine
                 Log.Error("Status update failed", ex);
             }
         }
-
-        private static bool IsShown(AppState app) =>
-            !app.Ignored && (app.Processes.Count > 0 || app.Restart != null || app.ReopenWait != null);
 
         private sealed class AppState
         {
@@ -642,8 +696,13 @@ namespace AutoTrigger.Core.Engine
             public string LaunchArgs;
             public long StartedAtMs;
             public IDisposable ReopenWait;
+            // Kept through Wait for it to reopen and Restart app, which continue the session.
+            public DateTime OpenedAt;
+            public EventRun Pass;
+            // A Launch button or desktop shortcut run waiting for its application to start.
+            public EventRun PendingLaunch;
 
-            public string Name => string.IsNullOrWhiteSpace(Entry.Name) ? Entry.FileName : Entry.Name;
+            public string Name => Entry.DisplayName;
         }
 
         private sealed class TrackedProcess

@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using AutoTrigger.Core.Text;
 
 namespace AutoTrigger.Ui
 {
@@ -12,6 +13,9 @@ namespace AutoTrigger.Ui
         private readonly Image _image;
         private readonly Border _tile;
         private readonly TextBlock _initials;
+        private readonly Grid _picture = new Grid();
+        private readonly MarkDot _dot;
+        private readonly DrawingBrush _cutout;
 
         public AppIconBox(double size, double radius)
         {
@@ -33,8 +37,44 @@ namespace AutoTrigger.Ui
                 Visibility = Visibility.Collapsed,
             };
             RenderOptions.SetBitmapScalingMode(_image, BitmapScalingMode.HighQuality);
-            Children.Add(_tile);
-            Children.Add(_image);
+            _picture.Children.Add(_tile);
+            _picture.Children.Add(_image);
+            Children.Add(_picture);
+
+            _dot = new MarkDot { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+            Children.Add(_dot);
+            _cutout = Cutout(size, MarkDot.Size);
+        }
+
+        // Red with "!" while the application has an error line, green while it is open, else no dot. The dot is cut
+        // out from the picture by a thin ring, as on the tray icon. Returns what the dot says, for screen readers.
+        public string ShowState(bool open, bool error, string name)
+        {
+            string text = error ? (open ? Texts.AppRunning + " \u00B7 " : string.Empty) + Texts.ErrorOf(name)
+                : open ? Texts.AppRunning : string.Empty;
+            AppMark mark = error ? AppMark.Error : open ? AppMark.Open : AppMark.None;
+            _dot.Mark = mark;
+            _dot.ToolTip = mark == AppMark.None ? null : CutText.PlainTip(text);
+            _picture.OpacityMask = mark == AppMark.None ? null : _cutout;
+            return text;
+        }
+
+        private static DrawingBrush Cutout(double size, double dot)
+        {
+            double center = size - dot / 2;
+            var picture = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, size, size)),
+                new EllipseGeometry(new Point(center, center), dot / 2 + 2, dot / 2 + 2));
+            var area = new Rect(0, 0, size, size);
+            var mask = new DrawingBrush(new GeometryDrawing(Brushes.Black, null, picture))
+            {
+                Stretch = Stretch.None,
+                ViewboxUnits = BrushMappingMode.Absolute,
+                Viewbox = area,
+                ViewportUnits = BrushMappingMode.Absolute,
+                Viewport = area,
+            };
+            mask.Freeze();
+            return mask;
         }
 
         public void ShowInitials(string name)

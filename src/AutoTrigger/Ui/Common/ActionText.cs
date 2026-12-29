@@ -5,6 +5,7 @@ using System.IO;
 using AutoTrigger.Core.Displays;
 using AutoTrigger.Core.Model;
 using AutoTrigger.Core.Text;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 namespace AutoTrigger.Ui
 {
@@ -20,6 +21,28 @@ namespace AutoTrigger.Ui
                 case EventKind.Closed: return Texts.EventClosed;
                 case EventKind.GotFocus: return Texts.EventGotFocus;
                 default: return Texts.EventLostFocus;
+            }
+        }
+
+        // Fluent icons of WPF UI in their 16 px design, the size they are shown at, so that their lines fall on whole pixels.
+        public static SymbolRegular EventIcon(EventKind kind)
+        {
+            switch (kind)
+            {
+                case EventKind.Started: return SymbolRegular.PlayCircle16;
+                case EventKind.Closed: return SymbolRegular.RecordStop16;
+                case EventKind.GotFocus: return SymbolRegular.Eye16;
+                default: return SymbolRegular.EyeOff16;
+            }
+        }
+
+        public static string EventHelp(EventKind kind)
+        {
+            switch (kind)
+            {
+                case EventKind.GotFocus: return Texts.HelpGotFocus;
+                case EventKind.LostFocus: return Texts.HelpLostFocus;
+                default: return null;
             }
         }
 
@@ -41,11 +64,28 @@ namespace AutoTrigger.Ui
             {
                 case RunProgramAction _: return Texts.TypeRunProgram;
                 case CloseProgramAction _: return Texts.TypeCloseProgram;
+                case BringToFrontAction _: return Texts.TypeBringToFront;
                 case IncludeProfileAction _: return Texts.TypeReferenceProfile;
                 case DisplayAction _: return Texts.TypeDisplay;
                 case WindowsSettingsAction _: return Texts.TypeWindowsSettings;
                 case PressHotkeyAction _: return Texts.TypeHotkey;
                 default: return Texts.TypeUnknown;
+            }
+        }
+
+        // Fluent icons in their 16 px design, as for the events; none for an action type AutoTrigger does not know.
+        public static SymbolRegular? TypeIcon(ProfileAction action)
+        {
+            switch (action)
+            {
+                case RunProgramAction _: return SymbolRegular.Play16;
+                case CloseProgramAction _: return SymbolRegular.SquareDismiss16;
+                case BringToFrontAction _: return SymbolRegular.WindowArrowUp16;
+                case IncludeProfileAction _: return SymbolRegular.Link16;
+                case DisplayAction _: return SymbolRegular.Desktop16;
+                case WindowsSettingsAction _: return SymbolRegular.Options16;
+                case PressHotkeyAction _: return SymbolRegular.Keyboard16;
+                default: return null;
             }
         }
 
@@ -59,6 +99,8 @@ namespace AutoTrigger.Ui
                     return RunSummary(run);
                 case CloseProgramAction close:
                     return string.IsNullOrWhiteSpace(close.Target) ? Texts.NoProgram : SafeFileName(close.Target);
+                case BringToFrontAction front:
+                    return string.IsNullOrWhiteSpace(front.Target) ? Texts.NoProgram : SafeFileName(front.Target);
                 case IncludeProfileAction include:
                     return ReferenceName(settings.FindProfile(include.ProfileId));
                 case DisplayAction display:
@@ -98,6 +140,8 @@ namespace AutoTrigger.Ui
                     return string.IsNullOrEmpty(run.Arguments) ? run.Path : run.Path + " " + run.Arguments;
                 case CloseProgramAction close:
                     return close.Target;
+                case BringToFrontAction front:
+                    return front.Target;
                 case DisplayAction display:
                     return DisplaySummary(display, settings);
                 case WindowsSettingsAction windows:

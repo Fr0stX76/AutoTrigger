@@ -65,9 +65,10 @@ namespace AutoTrigger.Ui
                     && program.Path.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) < 0)
                     continue;
                 var lines = new StackPanel { Margin = Spacing.Left(Spacing.Tight) };
-                lines.Children.Add(Res.Text(program.Name, 14, FontWeights.SemiBold));
+                TextBlock name = Res.Text(program.Name, 14, FontWeights.SemiBold);
+                lines.Children.Add(name);
                 lines.Children.Add(Kit.Caption(program.Path));
-                var row = new ListRow(lines, Spacing.ListRow);
+                var row = new ListRow(lines, Spacing.ListRow, name);
                 string path = program.Path;
                 if (_selectedRow == null && string.Equals(path, _selectedPath, StringComparison.OrdinalIgnoreCase))
                     Choose(row, path);

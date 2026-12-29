@@ -13,17 +13,20 @@ namespace AutoTrigger.Core.Engine
         private readonly Dictionary<Guid, EventRun> _manualRuns = new Dictionary<Guid, EventRun>();
         private readonly List<WaitingRun> _waiting = new List<WaitingRun>();
 
-        public void RunProfile(Guid profileId, EventKind kind, string trigger, Action<bool> done = null) =>
+        // forApp: the application a Launch button or desktop shortcut starts; its Status page block follows the run, and
+        // its failures go to its error line. Without it, the run is a keyboard shortcut's.
+        public void RunProfile(Guid profileId, EventKind kind, string trigger, Action<bool> done = null, Guid forApp = default) =>
             _scheduler.Post(() =>
             {
                 Profile profile = _settings.FindProfile(profileId);
                 if (profile == null && !_stopped)
                     Log.Detailed($"{trigger}: its profile is not known yet; press it again");
-                Report(done, RunProfileCore(profile, kind, trigger));
+                Report(done, RunProfileCore(profile, kind, trigger,
+                    forApp != Guid.Empty ? RunOrigin.Launch : RunOrigin.KeyboardShortcut, forApp));
             });
 
         public void RunProfileNamed(string name, EventKind kind, string trigger, Action<bool> done = null) =>
-            _scheduler.Post(() => Report(done, RunProfileCore(FindProfileNamed(name), kind, trigger)));
+            _scheduler.Post(() => Report(done, RunProfileCore(FindProfileNamed(name), kind, trigger, RunOrigin.CommandLine)));
 
         private static void Report(Action<bool> done, bool result)
         {
@@ -51,7 +54,7 @@ namespace AutoTrigger.Core.Engine
             return matches.FirstOrDefault();
         }
 
-        private bool RunProfileCore(Profile profile, EventKind kind, string trigger)
+        private bool RunProfileCore(Profile profile, EventKind kind, string trigger, RunOrigin origin, Guid forApp = default)
         {
             if (_stopped || profile == null)
                 return false;
@@ -70,10 +73,29 @@ namespace AutoTrigger.Core.Engine
                 Log.Detailed($"Profile '{name}': Restart app is ignored ({trigger})");
 
             var run = new EventRun(_scheduler, _execute, $"{name} / {trigger}", trigger, kind, profile, plan,
-                r => ManualRunFinished(profile.Id, r));
+                r => ManualRunFinished(profile.Id, r)) { AppId = forApp, Origin = origin };
             _manualRuns[profile.Id] = run;
+            if (forApp != Guid.Empty && kind == EventKind.Started && run.HasActions)
+                LaunchPass(forApp, run);
             Begin(run, ManualSource(profile.Id));
+            Publish();
             return true;
+        }
+
+        // An application already open shows the run at once; otherwise its block shows it once the application starts.
+        private void LaunchPass(Guid appId, EventRun run)
+        {
+            AppEntry entry = _settings.FindApplication(appId);
+            if (entry == null)
+                return;
+            AppState app = GetState(entry);
+            if (app.Processes.Count > 0)
+            {
+                FollowPass(app, run);
+                return;
+            }
+            app.PendingLaunch = run;
+            run.Changed = r => PublishSoon();
         }
 
         private void ManualRunFinished(Guid profileId, EventRun run)

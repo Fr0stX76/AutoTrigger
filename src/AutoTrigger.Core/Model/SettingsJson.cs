@@ -43,13 +43,16 @@ namespace AutoTrigger.Core.Model
                 CloseToTray = read.Flag(root, at, "closeToTray", false),
                 Theme = ParseTheme(read.Choice(root, at, "theme", "auto", "auto", "light", "dark")),
                 Language = ReadLanguage(root, read),
-                FocusStabilityMs = (int)read.Number(root, at, "focusStabilityMs", AppSettings.DefaultFocusStabilityMs, 0, 5000),
-                StartPollMs = (int)read.Number(root, at, "startPollMs", AppSettings.DefaultStartPollMs, 50, 5000),
+                FocusStabilityMs = (int)read.Number(root, at, "focusStabilityMs", AppSettings.DefaultFocusStabilityMs,
+                    AppSettings.MinFocusStabilityMs, AppSettings.MaxFocusStabilityMs),
+                StartPollMs = (int)read.Number(root, at, "startPollMs", AppSettings.DefaultStartPollMs,
+                    AppSettings.MinStartPollMs, AppSettings.MaxStartPollMs),
                 LogLevel = ReadLogLevel(root, read),
                 MonitoringPaused = read.Flag(root, at, "paused", false),
                 CheckForUpdates = read.Flag(root, at, "checkForUpdates", true),
                 UpdateCheckHours = (int)read.Number(root, at, "updateCheckHours", AppSettings.DefaultUpdateCheckHours,
                     AppSettings.MinUpdateCheckHours, AppSettings.MaxUpdateCheckHours),
+                ShowHelp = read.Flag(root, at, "showHelp", true),
             };
             JsonValue window = read.Object(root, at, "window");
             if (window != null)
@@ -120,6 +123,7 @@ namespace AutoTrigger.Core.Model
                     WaitForReopen = read.Flag(app, at, "waitForReopen", false),
                     ReopenWaitSec = (int)read.Number(app, at, "reopenWaitSec", AppEntry.DefaultReopenWaitSec,
                         AppEntry.MinReopenWaitSec, AppEntry.MaxReopenWaitSec),
+                    ShowAsOpen = read.Flag(app, at, "showAsOpen", true),
                 });
             }
         }
@@ -135,7 +139,7 @@ namespace AutoTrigger.Core.Model
                     continue;
                 app.Launch = LaunchKind.None;
                 app.LaunchProfileId = Guid.Empty;
-                errors.Add($"Application '{app.Name}': the profile it launches does not exist; it now launches nothing.");
+                errors.Add($"Application '{app.DisplayName}': the profile it launches does not exist; it now launches nothing.");
             }
         }
 
@@ -241,6 +245,7 @@ namespace AutoTrigger.Core.Model
                 .Set("paused", settings.MonitoringPaused)
                 .Set("checkForUpdates", settings.CheckForUpdates)
                 .Set("updateCheckHours", settings.UpdateCheckHours)
+                .Set("showHelp", settings.ShowHelp)
                 .Set("window", JsonValue.NewObject()
                     .Set("width", Math.Round(settings.WindowWidth))
                     .Set("height", Math.Round(settings.WindowHeight))
@@ -267,7 +272,8 @@ namespace AutoTrigger.Core.Model
                     .Set("launchProfileId", GuidValue(app.Launch == LaunchKind.Profile ? app.LaunchProfileId : Guid.Empty))
                     .Set("customIcon", app.CustomIcon)
                     .Set("waitForReopen", app.WaitForReopen)
-                    .Set("reopenWaitSec", app.ReopenWaitSec));
+                    .Set("reopenWaitSec", app.ReopenWaitSec)
+                    .Set("showAsOpen", app.ShowAsOpen));
             }
             return list;
         }

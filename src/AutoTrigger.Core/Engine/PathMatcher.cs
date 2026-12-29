@@ -21,6 +21,7 @@ namespace AutoTrigger.Core.Engine
             catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException
                 || ex is PathTooLongException || ex is System.Security.SecurityException)
             {
+                // A path Windows refuses to resolve is compared as typed: it can still match the same text.
             }
             return normalized.TrimEnd('\\', '/');
         }

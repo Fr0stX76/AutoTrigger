@@ -53,6 +53,19 @@ namespace AutoTrigger.Ui
             return Frame(path, size);
         }
 
+        // A Fluent icon of WPF UI, with the brush of the theme.
+        public static FrameworkElement Symbol(Wpf.Ui.Controls.SymbolRegular symbol, double size, string brush)
+        {
+            var icon = new Wpf.Ui.Controls.SymbolIcon
+            {
+                Symbol = symbol,
+                FontSize = size,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            icon.SetResourceReference(Wpf.Ui.Controls.IconElement.ForegroundProperty, brush);
+            return icon;
+        }
+
         private static Path IconPath(string data, bool filled) => new Path
         {
             Data = Geometry.Parse(data),
@@ -152,15 +165,21 @@ namespace AutoTrigger.Ui
 
         public static TextBlock Link(Run text, Action clicked, double size = 14)
         {
+            TextBlock block = Res.Text(string.Empty, size);
+            block.Inlines.Clear();
+            block.Inlines.Add(InlineLink(text, clicked));
+            return block;
+        }
+
+        // A link inside a line of text, underlined on hover.
+        public static Hyperlink InlineLink(Run text, Action clicked)
+        {
             var link = new Hyperlink(text) { TextDecorations = null, Cursor = Cursors.Hand };
             link.SetResourceReference(TextElement.ForegroundProperty, Res.AccentFill);
             link.MouseEnter += (s, e) => link.TextDecorations = TextDecorations.Underline;
             link.MouseLeave += (s, e) => link.TextDecorations = null;
             link.Click += (s, e) => clicked();
-            TextBlock block = Res.Text(string.Empty, size);
-            block.Inlines.Clear();
-            block.Inlines.Add(link);
-            return block;
+            return link;
         }
 
         public static TextBlock Wrapped(string text, double size = 14, string brush = Res.TextPrimary)
@@ -178,14 +197,17 @@ namespace AutoTrigger.Ui
             return line;
         }
 
-        public static StackPanel Field(string label, UIElement control, double top = 18)
+        // named: the control the label names, when control is a panel that holds it.
+        public static StackPanel Field(string label, UIElement control, double top = 18, string help = null, UIElement named = null)
         {
             var panel = new StackPanel { Margin = new Thickness(0, top, 0, 0) };
             var text = Res.Text(label);
             text.Margin = new Thickness(0, 0, 0, 6);
             panel.Children.Add(text);
             panel.Children.Add(control);
-            LabelFor(control, text);
+            LabelFor(named ?? control, text);
+            if (help != null)
+                Help.Attach(panel, help, control);
             return panel;
         }
 

@@ -61,6 +61,7 @@ namespace AutoTrigger
             }
             catch (Exception ex) when (ex is WaitHandleCannotBeOpenedException || ex is UnauthorizedAccessException || ex is IOException)
             {
+                // The other instance is closing: there is no window left to bring to the front.
             }
         }
 
@@ -73,13 +74,7 @@ namespace AutoTrigger
         {
             _registration?.Unregister(null);
             _activate.Dispose();
-            try
-            {
-                _mutex.ReleaseMutex();
-            }
-            catch (ApplicationException)
-            {
-            }
+            _mutex.ReleaseMutex();
             _mutex.Dispose();
         }
     }

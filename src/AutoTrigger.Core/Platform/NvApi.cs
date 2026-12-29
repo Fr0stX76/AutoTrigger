@@ -20,6 +20,7 @@ namespace AutoTrigger.Core.Platform
         private const byte ColorimetryYcc709 = 2;
         private const byte ColorimetryAuto = 0xFF;
         private const int PolicyUser = 0;
+        private const int StatusIncompatibleStructVersion = -9;
 
         private static readonly object Lock = new object();
         private static bool _tried;
@@ -160,7 +161,7 @@ namespace AutoTrigger.Core.Platform
                         status = _colorControl(displayId, buffer);
                         var data = new byte[24];
                         Marshal.Copy(buffer, data, 0, 24);
-                        if (status == -9 && _version == 5)
+                        if (status == StatusIncompatibleStructVersion && _version == 5)
                         {
                             _version = 4;
                             continue;

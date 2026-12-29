@@ -7,8 +7,6 @@ using AutoTrigger.Core.Displays;
 using AutoTrigger.Core.Engine;
 using AutoTrigger.Core.Model;
 using AutoTrigger.Core.Text;
-using UiButton = Wpf.Ui.Controls.Button;
-using UiControlAppearance = Wpf.Ui.Controls.ControlAppearance;
 
 namespace AutoTrigger.Ui
 {
@@ -19,7 +17,7 @@ namespace AutoTrigger.Ui
         private StackPanel _displayPanel;
         private Guid _targetId;
         private HdrChange _hdr;
-        private readonly List<UiButton> _hdrButtons = new List<UiButton>();
+        private readonly List<ChoiceButton> _hdrButtons = new List<ChoiceButton>();
         private PixelSize _size;
         private RefreshRate _rate;
         private bool _rateMax;
@@ -52,7 +50,7 @@ namespace AutoTrigger.Ui
                 RefreshDisplayLists();
             });
             target.HorizontalAlignment = HorizontalAlignment.Stretch;
-            _displayPanel.Children.Add(Kit.Field(Texts.Display, target));
+            _displayPanel.Children.Add(Kit.Field(Texts.Display, target, help: Texts.HelpDisplay));
             _displayPanel.Children.Add(Kit.Separator(Spacing.Top(Spacing.Field)));
 
             var hdrRow = new StackPanel { Orientation = Orientation.Horizontal };
@@ -64,7 +62,7 @@ namespace AutoTrigger.Ui
             })
             {
                 HdrChange value = choice.Key;
-                var button = new UiButton { Content = choice.Value, MinWidth = 96, Margin = Spacing.Right(Spacing.Small), Tag = value };
+                var button = new ChoiceButton { Content = choice.Value, MinWidth = 96, Margin = Spacing.Right(Spacing.Small), Tag = value };
                 button.Click += (s, e) =>
                 {
                     _hdr = value;
@@ -76,7 +74,8 @@ namespace AutoTrigger.Ui
             UpdateHdrButtons();
             _displayPanel.Children.Add(Kit.Field(Texts.Hdr, hdrRow));
 
-            _displayPanel.Children.Add(TwoColumns(Kit.Field(Texts.DesktopResolution, _sizeHost), Kit.Field(Texts.RefreshRate, _rateHost)));
+            _displayPanel.Children.Add(TwoColumns(Kit.Field(Texts.DesktopResolution, _sizeHost),
+                Kit.Field(Texts.RefreshRate, _rateHost, help: Texts.HelpRefreshRate)));
             _displayPanel.Children.Add(Kit.Separator(new Thickness(0, 20, 0, 0)));
 
             _colorSection = new StackPanel();
@@ -90,6 +89,7 @@ namespace AutoTrigger.Ui
             AddColumn(colors, 2, Kit.Field(Texts.OutputFormat, _formatHost, 12));
             AddColumn(colors, 4, Kit.Field(Texts.DynamicRange, _rangeHost, 12));
             _colorSection.Children.Add(colors);
+            Help.Attach(_colorSection, Texts.HelpNvidiaColor);
             _displayPanel.Children.Add(_colorSection);
 
             RefreshDisplayLists();
@@ -114,8 +114,8 @@ namespace AutoTrigger.Ui
 
         private void UpdateHdrButtons()
         {
-            foreach (UiButton button in _hdrButtons)
-                button.Appearance = (HdrChange)button.Tag == _hdr ? UiControlAppearance.Primary : UiControlAppearance.Secondary;
+            foreach (ChoiceButton button in _hdrButtons)
+                button.IsChosen = (HdrChange)button.Tag == _hdr;
         }
 
         private Guid DefaultTarget()

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AutoTrigger.Core.Engine;
 using AutoTrigger.Core.Json;
@@ -19,18 +20,21 @@ namespace AutoTrigger.Tests
         public readonly List<string> Calls = new List<string>();
         public readonly Dictionary<string, TaskCompletionSource<ActionOutcome>> Blocked = new Dictionary<string, TaskCompletionSource<ActionOutcome>>();
         public readonly Dictionary<string, TaskCompletionSource<bool>> Holding = new Dictionary<string, TaskCompletionSource<bool>>();
+        public readonly List<CancellationToken> FrontSignals = new List<CancellationToken>();
 
-        public FastRig(AppSettings settings)
+        public FastRig(AppSettings settings, Func<ProfileAction, CancellationToken, Task<ActionOutcome>> execute = null)
         {
             Ps = new FakeProcessSystem(Sched);
-            Engine = new TriggerEngine(settings, Ps, Sched, Execute, Fg);
+            Engine = new TriggerEngine(settings, Ps, Sched, execute ?? Execute, Fg);
         }
 
-        private Task<ActionOutcome> Execute(ProfileAction action)
+        private Task<ActionOutcome> Execute(ProfileAction action, CancellationToken cancel)
         {
             string name = action is RunProgramAction run ? System.IO.Path.GetFileNameWithoutExtension(run.Path) : action.Type;
             Calls.Add($"{name}@{Sched.NowMs}");
-            if (name.StartsWith("block", StringComparison.Ordinal))
+            if (action is BringToFrontAction)
+                FrontSignals.Add(cancel);
+            if (name.StartsWith("block", StringComparison.Ordinal) || action is BringToFrontAction)
             {
                 var tcs = new TaskCompletionSource<ActionOutcome>();
                 Blocked[name] = tcs;
@@ -167,6 +171,102 @@ namespace AutoTrigger.Tests
             rig.Sched.Advance(10);
             Eq(pressed, rig.At("next"), "hold released and delay skipped");
             Check(rig.Index("next") < rig.Index("desk"), "then the shortcut profile");
+            rig.Stop();
+        }
+
+        private static void FastTrackLetsBringToFrontGo()
+        {
+            var (s, a, b) = TwoGames();
+            a.OnStart.Add(Run("/tools/a-start.exe", 0));
+            Profile desk = AddProfile(s, "Desktop shortcut");
+            desk.OnStart.Add(Run("/tools/steam.exe", 0));
+            desk.OnStart.Add(new BringToFrontAction { Target = GameExe });
+            desk.OnStart.Add(Run("/tools/after.exe", 0));
+            var rig = new FastRig(s);
+            rig.Engine.Start();
+            rig.Sched.Advance(10);
+            rig.Engine.RunProfile(desk.Id, EventKind.Started, "desktop shortcut");
+            rig.Sched.Advance(100);
+            Eq(1, rig.Count("bringToFront"), "Bring to front waits for the game");
+            Eq(-1L, rig.At("after"), "the next action waits for it");
+            long launched = rig.T();
+            rig.Ps.Launch(GameExe);
+            rig.Sched.Advance(2000);
+            Check(rig.At("a-start") >= 0 && rig.At("a-start") < launched + 2000,
+                "the game's own actions are not held by the waiting Bring to front: " + rig.At("a-start"));
+            Check(rig.Index("after") < rig.Index("a-start"), "the shortcut's remaining actions run first");
+            rig.Blocked["bringToFront"].TrySetResult(ActionOutcome.Success("DaysGone.exe brought to the front"));
+            rig.Sched.Advance(100);
+            Eq(1, rig.Count("after"), "its outcome arriving later changes nothing");
+
+            var (s2, a2, b2) = TwoGames();
+            Profile desk2 = AddProfile(s2, "Desktop shortcut");
+            desk2.OnStart.Add(new BringToFrontAction { Target = GameExe, DelayMs = 3000 });
+            desk2.OnStart.Add(Run("/tools/after.exe", 0));
+            Profile other = AddProfile(s2, "Other shortcut");
+            other.OnStart.Add(Run("/tools/other.exe", 0));
+            rig = new FastRig(s2);
+            rig.Engine.Start();
+            rig.Sched.Advance(10);
+            rig.Engine.RunProfile(desk2.Id, EventKind.Started, "desktop shortcut");
+            rig.Sched.Advance(1000);
+            rig.Engine.RunProfile(other.Id, EventKind.Started, "other shortcut");
+            rig.Sched.Advance(100);
+            Check(rig.At("bringToFront") >= 0 && rig.At("after") >= 0 && rig.At("other") >= 0,
+                "fast-tracked during its delay: it starts, goes on alone, and the other run is not held");
+            rig.Stop();
+        }
+
+        private static void CancelStopsWaitingBringToFront()
+        {
+            var s = NewSettings();
+            Profile game = AddProfile(s, "Game");
+            game.OnStart.Add(new BringToFrontAction { Target = GameExe });
+            AddApp(s, "Cancel Front Game", GameExe, game);
+            Profile desk = AddProfile(s, "Desktop shortcut");
+            desk.OnStart.Add(new BringToFrontAction { Target = OtherGameExe });
+            var rig = new FastRig(s);
+            rig.Engine.Start();
+            rig.Sched.Advance(10);
+
+            FakeProc proc = rig.Ps.Launch(GameExe);
+            rig.Sched.Advance(1500);
+            Eq(1, rig.FrontSignals.Count, "the game's Bring to front is waiting");
+            rig.Ps.Exit(proc);
+            rig.Sched.Advance(100);
+            Check(rig.FrontSignals[0].IsCancellationRequested, "the game closes: its waiting Bring to front is told to stop");
+            rig.Blocked["bringToFront"].TrySetResult(ActionOutcome.CancelledByRun());
+            rig.Sched.Advance(100);
+            Check(LogHas(": cancelled (Cancel Front Game closed) ("), "the log gives the reason of the cancel");
+
+            rig.Engine.RunProfile(desk.Id, EventKind.Started, "desktop shortcut");
+            rig.Sched.Advance(100);
+            rig.Engine.RunProfile(desk.Id, EventKind.Started, "desktop shortcut");
+            rig.Sched.Advance(100);
+            Eq(3, rig.FrontSignals.Count, "the shortcut ran twice");
+            Check(rig.FrontSignals[1].IsCancellationRequested, "the shortcut again: the first run's Bring to front is told to stop");
+            Check(!rig.FrontSignals[2].IsCancellationRequested, "the new run's Bring to front goes on");
+            rig.Stop();
+        }
+
+        private static void CancelLeavesLetGoBringToFront()
+        {
+            var (s, a, b) = TwoGames();
+            a.OnStart.Add(Run("/tools/a-start.exe", 0));
+            Profile desk = AddProfile(s, "Desktop shortcut");
+            desk.OnStart.Add(new BringToFrontAction { Target = GameExe });
+            desk.OnStart.Add(Run("/tools/block.exe", 0));
+            var rig = new FastRig(s);
+            rig.Engine.Start();
+            rig.Sched.Advance(10);
+            rig.Engine.RunProfile(desk.Id, EventKind.Started, "desktop shortcut");
+            rig.Sched.Advance(100);
+            rig.Ps.Launch(GameExe);
+            rig.Sched.Advance(1000);
+            Eq(1, rig.Count("block"), "the shortcut's run went on after letting Bring to front go");
+            rig.Sched.Advance(TriggerEngine.FastTrackLimitMs + 500);
+            Check(rig.At("a-start") >= 0, "the shortcut's run was cancelled at the fast track limit");
+            Check(!rig.FrontSignals[0].IsCancellationRequested, "a Bring to front let go is not stopped by that cancel");
             rig.Stop();
         }
 

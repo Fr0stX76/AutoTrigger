@@ -48,6 +48,24 @@ namespace AutoTrigger.Core.Model
                             0, CloseProgramAction.MaxForceAfterSec),
                     };
                     break;
+                case BringToFrontAction.TypeName:
+                    var bring = new BringToFrontAction
+                    {
+                        Target = read.Text(json, at, "target", string.Empty),
+                        AfterStartSec = (int)read.Number(json, at, "afterStartSec", BringToFrontAction.DefaultAfterStartSec,
+                            BringToFrontAction.MinAfterStartSec, BringToFrontAction.MaxAfterStartSec),
+                        WaitSec = (int)read.Number(json, at, "waitSec", BringToFrontAction.DefaultWaitSec,
+                            BringToFrontAction.MinWaitSec, BringToFrontAction.MaxWaitSec),
+                    };
+                    // The wait counts from the start of the action, so a shorter one would always end too soon.
+                    if (bring.WaitSec < bring.AfterStartSec)
+                    {
+                        read.Errors.Add($"settings.json: {Reader.Place(at, "waitSec")} {bring.WaitSec} is shorter than "
+                            + $"afterStartSec {bring.AfterStartSec}; {bring.AfterStartSec} is used.");
+                        bring.WaitSec = bring.AfterStartSec;
+                    }
+                    action = bring;
+                    break;
                 case IncludeProfileAction.TypeName:
                     action = new IncludeProfileAction { ProfileId = read.Reference(json, at, "profileId") };
                     break;
@@ -235,6 +253,11 @@ namespace AutoTrigger.Core.Model
                     json.Set("target", close.Target ?? string.Empty)
                         .Set("force", close.Force)
                         .Set("forceAfterSec", close.ForceAfterSec);
+                    break;
+                case BringToFrontAction front:
+                    json.Set("target", front.Target ?? string.Empty)
+                        .Set("afterStartSec", front.AfterStartSec)
+                        .Set("waitSec", front.WaitSec);
                     break;
                 case IncludeProfileAction include:
                     json.Set("profileId", GuidValue(include.ProfileId));

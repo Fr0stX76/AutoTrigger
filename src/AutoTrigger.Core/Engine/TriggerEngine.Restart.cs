@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using AutoTrigger.Core.Logging;
 using AutoTrigger.Core.Model;
+using AutoTrigger.Core.Text;
 
 namespace AutoTrigger.Core.Engine
 {
@@ -29,16 +30,20 @@ namespace AutoTrigger.Core.Engine
             }
         }
 
+        // Restart app is an option of the profile of the application, done after its Started actions.
+        private ErrorOwner RestartOwner(AppState app) => new ErrorOwner(app.Entry.Id, EventKind.Started, RunOrigin.Event,
+            _settings.FindProfile(app.Entry.ProfileId)?.Name ?? string.Empty, null, Texts.RestartApp);
+
         private void BeginRestart(AppState app)
         {
             app.RestartDone = true;
             if (string.IsNullOrEmpty(app.LaunchPath))
             {
-                Log.Error($"{app.Name}: Restart app: the program path is unknown; not restarted");
+                Log.ErrorOf(RestartOwner(app), $"{app.Name}: Restart app: the program path is unknown; not restarted");
                 return;
             }
             if (app.LaunchArgs == null)
-                Log.Error($"{app.Name}: Restart app: its command line cannot be read; it will start again without arguments");
+                Log.ErrorOf(RestartOwner(app), $"{app.Name}: Restart app: its command line cannot be read; it will start again without arguments");
 
             var restart = new RestartState { Path = app.LaunchPath, Arguments = app.LaunchArgs ?? string.Empty };
             app.Restart = restart;
@@ -57,16 +62,18 @@ namespace AutoTrigger.Core.Engine
                     }
                     catch (Win32Exception ex)
                     {
-                        errors.Add($"pid {target.Pid}: {ex.Message}");
+                        errors.Add($"pid {target.Pid}: {Log.MessageOf(ex)}");
                     }
                 }
                 return errors;
             }).ContinueWith(t => _scheduler.Post(() =>
             {
-                List<string> errors = t.Status == TaskStatus.RanToCompletion ? t.Result : new List<string> { "unexpected error" };
+                List<string> errors = t.Status == TaskStatus.RanToCompletion
+                    ? t.Result
+                    : new List<string> { t.Exception?.GetBaseException().Message ?? "cancelled" };
                 if (errors.Count > 0 && app.Restart == restart && !restart.Relaunching)
                 {
-                    Log.Error($"{app.Name}: Restart app: cannot end it ({string.Join("; ", errors)}). "
+                    Log.ErrorOf(RestartOwner(app), $"{app.Name}: Restart app: cannot end it ({string.Join("; ", errors)}). "
                         + "A program run as administrator cannot be ended by AutoTrigger.");
                     EndRestart(app);
                     Publish();
@@ -77,7 +84,7 @@ namespace AutoTrigger.Core.Engine
             {
                 if (app.Restart == restart && !restart.Relaunching)
                 {
-                    Log.Error($"{app.Name}: Restart app: still running after {RestartCloseTimeoutMs / 1000} s; restart abandoned");
+                    Log.ErrorOf(RestartOwner(app), $"{app.Name}: Restart app: still running after {RestartCloseTimeoutMs / 1000} s; restart abandoned");
                     EndRestart(app);
                     Publish();
                 }
@@ -99,7 +106,7 @@ namespace AutoTrigger.Core.Engine
             {
                 if (t.Status != TaskStatus.RanToCompletion && app.Restart == restart)
                 {
-                    Log.Error($"{app.Name}: Restart app: cannot start it again ({t.Exception?.GetBaseException().Message})");
+                    Log.ErrorOf(RestartOwner(app), $"{app.Name}: Restart app: cannot start it again ({t.Exception?.GetBaseException().Message})");
                     RestartFailed(app);
                 }
             }), TaskScheduler.Default);
@@ -108,7 +115,7 @@ namespace AutoTrigger.Core.Engine
             {
                 if (app.Restart == restart)
                 {
-                    Log.Error($"{app.Name}: Restart app: not running again after {RestartStartTimeoutMs / 1000} s");
+                    Log.ErrorOf(RestartOwner(app), $"{app.Name}: Restart app: not running again after {RestartStartTimeoutMs / 1000} s");
                     RestartFailed(app);
                 }
             });

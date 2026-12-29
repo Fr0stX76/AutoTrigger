@@ -46,6 +46,8 @@ namespace AutoTrigger.Ui
             };
         }
 
+        public UIElement Box => _box;
+
         private void OnCaptured(KeyCombination keys)
         {
             _error = Check(keys);

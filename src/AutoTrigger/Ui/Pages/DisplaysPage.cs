@@ -149,6 +149,8 @@ namespace AutoTrigger.Ui
             }, Texts.Managed);
             Grid.SetColumn(managed, 3);
             header.Children.Add(managed);
+            Help.Attach(managedLabel, Texts.HelpManaged);
+            Help.Attach(managed, Texts.HelpManaged, managed);
 
             var border = new Border { Padding = new Thickness(20, 16, 20, 16), BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
             border.SetResourceReference(Border.BorderBrushProperty, Res.CardStroke);

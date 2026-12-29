@@ -46,6 +46,10 @@ namespace AutoTrigger.Ui
         private int _measuredVersion = -1;
         private readonly Dictionary<Guid, ListRow> _rowById = new Dictionary<Guid, ListRow>();
         private readonly TextBlock _count;
+        private readonly TextBlock _runningCount;
+        private readonly Dictionary<Guid, Action> _showState = new Dictionary<Guid, Action>();
+        private HashSet<Guid> _running = new HashSet<Guid>();
+        private HashSet<Guid> _errorIds = new HashSet<Guid>();
         private readonly UiTextBox _search;
         private readonly UiButton _remove;
         private readonly UiButton _edit;
@@ -79,6 +83,7 @@ namespace AutoTrigger.Ui
             _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             _count = Res.Text(string.Empty);
+            _runningCount = Res.Text(string.Empty, 14, null, Res.TextSecondary);
             _search = Kit.TextField(string.Empty, text => OnSearchChanged(), Texts.SearchApplications);
             _headings = Columns();
             _remove = Kit.Button(Texts.Delete, Kit.IconMinus);
@@ -103,6 +108,8 @@ namespace AutoTrigger.Ui
             header.Children.Add(Kit.Heading(Texts.Applications));
             _count.Margin = new Thickness(Spacing.Medium, Spacing.Tight, 0, 0);
             header.Children.Add(_count);
+            _runningCount.Margin = new Thickness(Spacing.Medium, Spacing.Tight, 0, 0);
+            header.Children.Add(_runningCount);
             return header;
         }
 
@@ -203,7 +210,7 @@ namespace AutoTrigger.Ui
 
         private void MeasureNeeds()
         {
-            _nameNeed = Settings.Applications.Select(a => TextWidth(DisplayName(a))).DefaultIfEmpty(0).Max();
+            _nameNeed = Settings.Applications.Select(a => TextWidth(a.DisplayName)).DefaultIfEmpty(0).Max();
             _nameNeed = Math.Max(NameColumn, _nameNeed);
             double profiles = Kit.ProfileChoices(Settings).Select(p => TextWidth(p.Value)).DefaultIfEmpty(0).Max();
             _profileNeed = Math.Max(ProfileColumn, profiles + ComboChrome);
@@ -251,16 +258,49 @@ namespace AutoTrigger.Ui
 
         private string SearchText => _search?.Text?.Trim() ?? string.Empty;
 
-        private static string DisplayName(AppEntry app) => string.IsNullOrWhiteSpace(app.Name) ? app.FileName : app.Name;
-
         private IEnumerable<AppEntry> Visible()
         {
             string query = SearchText;
             return Settings.Applications.Where(app => query.Length == 0
-                || (DisplayName(app) ?? string.Empty).IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0);
+                || app.DisplayName.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0);
         }
 
         private void OnSearchChanged() => Rebuild();
+
+        // The applications open now; the dot shows for every one of them, Show as running only concerns the tray icon
+        // and the Current application card.
+        public void ShowRunning(IEnumerable<Guid> running)
+        {
+            var set = new HashSet<Guid>(running);
+            if (set.SetEquals(_running))
+                return;
+            _running = set;
+            ShowStates();
+            ShowRunningCount();
+        }
+
+        // The applications with an error line on the Status page: their dot is red.
+        public void ShowErrors(IEnumerable<Guid> errors)
+        {
+            var set = new HashSet<Guid>(errors);
+            if (set.SetEquals(_errorIds))
+                return;
+            _errorIds = set;
+            ShowStates();
+        }
+
+        private void ShowStates()
+        {
+            foreach (Action show in _showState.Values)
+                show();
+        }
+
+        private void ShowRunningCount()
+        {
+            int count = Settings.Applications.Count(a => _running.Contains(a.Id));
+            _runningCount.Text = count == 0 ? string.Empty : Texts.RunningCount(count);
+            _runningCount.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         private void Rebuild()
         {
@@ -268,7 +308,9 @@ namespace AutoTrigger.Ui
             _rows.Children.Clear();
             _rowGrids.Clear();
             _rowById.Clear();
+            _showState.Clear();
             _count.Text = Settings.Applications.Count.ToString(CultureInfo.CurrentCulture);
+            ShowRunningCount();
             List<KeyValuePair<Guid, string>> profiles = Kit.ProfileChoices(Settings);
             List<KeyValuePair<string, string>> launches = LaunchChoices.For(Settings);
             foreach (AppEntry app in Visible())
@@ -297,11 +339,11 @@ namespace AutoTrigger.Ui
             Grid grid = Columns();
             _rowGrids.Add(grid);
             var icon = new AppIconBox(36, 6);
-            icon.ShowInitials(app.Name);
+            icon.ShowInitials(app.DisplayName);
             _icons.Get(app, icon.ShowImage);
             grid.Children.Add(icon);
 
-            TextBlock name = Res.Text(DisplayName(app));
+            TextBlock name = Res.Text(app.DisplayName);
             Grid.SetColumn(name, 2);
             grid.Children.Add(name);
 
@@ -317,7 +359,11 @@ namespace AutoTrigger.Ui
             Grid.SetColumn(monitoring, 8);
             grid.Children.Add(monitoring);
 
-            var row = new ListRow(grid, Spacing.ListRow) { Margin = new Thickness(0, 2, 0, 2), IsSelected = app.Id == _selectedId };
+            var row = new ListRow(grid, Spacing.ListRow, name) { Margin = new Thickness(0, 2, 0, 2), IsSelected = app.Id == _selectedId };
+            Action showState = () => System.Windows.Automation.AutomationProperties.SetItemStatus(row,
+                icon.ShowState(_running.Contains(app.Id), _errorIds.Contains(app.Id), app.DisplayName));
+            _showState[app.Id] = showState;
+            showState();
             row.Clicked += () => Select(app.Id);
             row.MouseLeftButtonDown += (s, e) =>
             {
@@ -337,7 +383,7 @@ namespace AutoTrigger.Ui
             }, 0);
             Kit.WithScrollBar(combo);
             combo.HorizontalAlignment = HorizontalAlignment.Stretch;
-            System.Windows.Automation.AutomationProperties.SetName(combo, Texts.Profile + " " + app.Name);
+            System.Windows.Automation.AutomationProperties.SetName(combo, Texts.Profile + " " + app.DisplayName);
             return combo;
         }
 
@@ -351,7 +397,7 @@ namespace AutoTrigger.Ui
             }, 0);
             Kit.WithScrollBar(combo);
             combo.HorizontalAlignment = HorizontalAlignment.Stretch;
-            System.Windows.Automation.AutomationProperties.SetName(combo, Texts.LaunchButton + " " + app.Name);
+            System.Windows.Automation.AutomationProperties.SetName(combo, Texts.LaunchButton + " " + app.DisplayName);
             return combo;
         }
 
@@ -364,10 +410,10 @@ namespace AutoTrigger.Ui
             {
                 app.Enabled = on;
                 state.Text = on ? Texts.ApplicationMonitoringOn : Texts.ApplicationMonitoringOff;
-                AutoTrigger.Core.Logging.Log.Info($"{DisplayName(app)}: monitoring {(on ? "enabled" : "disabled")}");
+                AutoTrigger.Core.Logging.Log.Info($"{app.DisplayName}: monitoring {(on ? "enabled" : "disabled")}");
                 _settings.Commit();
                 _shownVersion = _settings.Version;
-            }, Texts.Monitoring + " " + app.Name));
+            }, Texts.Monitoring + " " + app.DisplayName));
             panel.Children.Add(state);
             return panel;
         }
@@ -423,7 +469,7 @@ namespace AutoTrigger.Ui
 
         private void SortApplications(bool descending)
         {
-            Ordering.SortByName(Settings.Applications, DisplayName, descending);
+            Ordering.SortByName(Settings.Applications, app => app.DisplayName, descending);
             _settings.Commit();
             Rebuild();
             ScrollToSelected();
@@ -446,6 +492,9 @@ namespace AutoTrigger.Ui
             AppEntry app = SelectedVisible();
             if (app == null)
                 return;
+            if (MessageDialog.Show(_owner(), Texts.Delete, Texts.DeleteApplicationConfirm(app.DisplayName), Texts.Delete,
+                Texts.Cancel) != DialogChoice.Primary)
+                return;
             int index = Settings.Applications.IndexOf(app);
             Settings.Applications.Remove(app);
             try
@@ -455,7 +504,7 @@ namespace AutoTrigger.Ui
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 // Removed at the next start instead, with the other icons no application uses.
-                Log.Detailed($"{app.Name}: imported icon not removed: {ex.Message}");
+                Log.Detailed($"{app.DisplayName}: imported icon not removed: {ex.Message}");
             }
             _selectedId = Settings.Applications.Count == 0 ? Guid.Empty
                 : Settings.Applications[Math.Min(index, Settings.Applications.Count - 1)].Id;

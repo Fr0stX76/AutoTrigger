@@ -12,6 +12,9 @@ namespace AutoTrigger.Core.Engine
         public int DelayMs { get; set; }
 
         public string Source { get; set; }
+
+        // The profile that holds the action, a referenced one included.
+        public string ProfileName { get; set; }
     }
 
     public static class PlanBuilder
@@ -65,6 +68,7 @@ namespace AutoTrigger.Core.Engine
                         Action = action,
                         DelayMs = (int)Math.Min(carry, int.MaxValue),
                         Source = source,
+                        ProfileName = profile.Name,
                     });
                     carry = 0;
                 }

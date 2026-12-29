@@ -1,10 +1,12 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using AutoTrigger.Core.Logging;
+using AutoTrigger.Core.Model;
 using AutoTrigger.Core.Text;
 
 namespace AutoTrigger.Ui
@@ -23,18 +25,23 @@ namespace AutoTrigger.Ui
         private const int CallbackMessage = NativeUi.WM_APP + 1;
         private const int AppIconResourceId = 32512;
 
-        // A fixed light green: the accent color can be too close to the icon's own purple.
-        private static readonly Color BadgeColor = Color.FromArgb(0x6C, 0xCB, 0x5F);
+        // Fixed colors: the accent color can be too close to the icon's own purple. The red is darker than the green and
+        // carries an exclamation mark where there is room for it, so that the two differ by more than their hue.
+        private static readonly Color OpenColor = Color.FromArgb(0x6C, 0xCB, 0x5F);
+        private static readonly Color ErrorColor = Color.FromArgb(0xD1, 0x34, 0x38);
+        private static readonly Color UpdateColor = Color.FromArgb(0x1E, 0x88, 0xE5);
+        private const int ErrorMarkMinSize = 24;
 
         private readonly HwndSource _window;
         private readonly string _name;
         private readonly uint _taskbarCreated;
         private readonly DispatcherTimer _retry;
+        private readonly Dictionary<(bool Paused, TrayBadge Badge), IntPtr> _badged = new Dictionary<(bool Paused, TrayBadge Badge), IntPtr>();
         private IntPtr _normalIcon;
         private IntPtr _pausedIcon;
-        private IntPtr _normalBadged;
-        private IntPtr _pausedBadged;
         private string _update;
+        private IReadOnlyList<KeyValuePair<Guid, string>> _open = Array.Empty<KeyValuePair<Guid, string>>();
+        private IReadOnlyList<KeyValuePair<Guid, string>> _errors = Array.Empty<KeyValuePair<Guid, string>>();
         private int _iconSize;
         private bool _added;
         private bool _paused;
@@ -88,9 +95,26 @@ namespace AutoTrigger.Ui
                 if (_update == value)
                     return;
                 _update = value;
-                LoadBadges();
                 Update();
             }
+        }
+
+        // The applications open now that are shown as running, by id and name, the most recent first.
+        public void ShowOpen(IReadOnlyList<KeyValuePair<Guid, string>> apps)
+        {
+            if (_open.SequenceEqual(apps))
+                return;
+            _open = apps;
+            Update();
+        }
+
+        // The sources of the error lines of the Status page, by id and name, the most recent first; none: no red dot.
+        public void ShowErrors(IReadOnlyList<KeyValuePair<Guid, string>> sources)
+        {
+            if (_errors.SequenceEqual(sources))
+                return;
+            _errors = sources;
+            Update();
         }
 
         public bool TryGetIconRect(out NativeUi.RECT rect)
@@ -142,17 +166,41 @@ namespace AutoTrigger.Ui
             };
         }
 
+        // Each icon with a dot is drawn the first time it shows, and kept until the size of the tray icons changes.
         private IntPtr CurrentIcon()
         {
-            if (_update != null)
-                return _paused ? _pausedBadged : _normalBadged;
-            return _paused ? _pausedIcon : _normalIcon;
+            IntPtr plain = _paused ? _pausedIcon : _normalIcon;
+            TrayBadge badge = TrayStatus.BadgeFor(_errors.Count > 0, _paused, _open.Count, _update != null);
+            if (badge == TrayBadge.None || plain == IntPtr.Zero)
+                return plain;
+            if (!_badged.TryGetValue((_paused, badge), out IntPtr icon))
+            {
+                icon = Badged(plain, badge);
+                _badged[(_paused, badge)] = icon;
+            }
+            return icon;
+        }
+
+        private static IntPtr Badged(IntPtr plain, TrayBadge badge)
+        {
+            try
+            {
+                Color color = badge == TrayBadge.Error ? ErrorColor : badge == TrayBadge.Open ? OpenColor : UpdateColor;
+                return MakeBadged(plain, color, badge == TrayBadge.Error);
+            }
+            catch (Exception ex)
+            {
+                // The dot is cosmetic (GDI+ drawing); the tooltip still tells what it would have shown.
+                Log.Detailed("Tray icon dot not available: " + ex.Message);
+                return plain;
+            }
         }
 
         private string ToolTip()
         {
-            string state = _paused ? Texts.Paused(_name) : _name;
-            return _update == null ? state : state + " \u00B7 " + Texts.UpdateAvailable(_update);
+            string head = _paused ? Texts.Paused(_name) : _name;
+            List<string> lines = TrayStatus.Lines(_errors, _open, _paused, Texts.AppError, Texts.AppRunning);
+            return TrayStatus.ToolTip(head, _update == null ? null : Texts.UpdateAvailable(_update), lines, Texts.OtherApplications);
         }
 
         private void Add()
@@ -193,15 +241,22 @@ namespace AutoTrigger.Ui
             NativeUi.Shell_NotifyIcon(NativeUi.NIM_MODIFY, ref data);
         }
 
-        // The size follows the taskbar's DPI, which can change while AutoTrigger runs.
+        // The size follows the DPI of the monitor that holds the taskbar, which can change while AutoTrigger runs. The
+        // monitor has its new DPI when Windows announces the change; the taskbar window gets it only once Explorer has
+        // handled the announcement, which can be after AutoTrigger reads it.
         private static int TrayIconSize()
         {
             IntPtr taskbar = NativeUi.FindWindow("Shell_TrayWnd", null);
-            uint dpi = taskbar != IntPtr.Zero ? NativeUi.GetDpiForWindow(taskbar) : 0;
-            int size = dpi > 0
-                ? NativeUi.GetSystemMetricsForDpi(NativeUi.SM_CXSMICON, dpi)
-                : NativeUi.GetSystemMetrics(NativeUi.SM_CXSMICON);
-            return Math.Max(16, size);
+            IntPtr monitor = taskbar != IntPtr.Zero
+                ? NativeUi.MonitorFromWindow(taskbar, NativeUi.MONITOR_DEFAULTTOPRIMARY)
+                : NativeUi.MonitorFromPoint(new NativeUi.POINT(), NativeUi.MONITOR_DEFAULTTOPRIMARY);
+            int result = NativeUi.GetDpiForMonitor(monitor, NativeUi.MDT_EFFECTIVE_DPI, out uint dpi, out _);
+            if (result != 0)
+            {
+                Log.Detailed($"Tray icon size: DPI of the taskbar's monitor not read (0x{result:X8}), system size used");
+                return Math.Max(16, NativeUi.GetSystemMetrics(NativeUi.SM_CXSMICON));
+            }
+            return Math.Max(16, NativeUi.GetSystemMetricsForDpi(NativeUi.SM_CXSMICON, dpi));
         }
 
         private void RefreshIconSize()
@@ -236,73 +291,69 @@ namespace AutoTrigger.Ui
             }
             if (_pausedIcon == IntPtr.Zero)
                 _pausedIcon = _normalIcon;
-            LoadBadges();
         }
 
-        private void LoadBadges()
-        {
-            FreeBadges();
-            _normalBadged = _normalIcon;
-            _pausedBadged = _pausedIcon;
-            if (_update == null || _normalIcon == IntPtr.Zero)
-                return;
-            try
-            {
-                _normalBadged = MakeBadged(_normalIcon);
-                _pausedBadged = _pausedIcon == _normalIcon ? _normalBadged : MakeBadged(_pausedIcon);
-            }
-            catch (Exception ex)
-            {
-                // The badge is cosmetic (GDI+ drawing); the tooltip still tells about the update.
-                Log.Detailed("Tray update badge not available: " + ex.Message);
-                FreeBadges();
-                _normalBadged = _normalIcon;
-                _pausedBadged = _pausedIcon;
-            }
-        }
-
-        // A dot at the bottom right, cut out from the icon by a thin transparent ring,
-        // like the badges on Windows 11 taskbar buttons.
-        private static IntPtr MakeBadged(IntPtr icon)
+        // A dot at the bottom right, cut out from the icon by a thin transparent ring, like the badges on Windows 11
+        // taskbar buttons. The dot and its "!" are drawn pixel by pixel from the same whole pixels, so that the "!" is
+        // centered.
+        private static IntPtr MakeBadged(IntPtr icon, Color color, bool exclamation)
         {
             using (Icon source = Icon.FromHandle(icon))
             using (Bitmap bitmap = source.ToBitmap())
             {
                 int size = Math.Min(bitmap.Width, bitmap.Height);
-                float radius = Math.Max(8f, size * 0.5f) / 2;
+                int diameter = Math.Max(8, size / 2);
+                int dotLeft = bitmap.Width - diameter;
+                int dotTop = bitmap.Height - diameter;
+                float radius = diameter / 2f;
                 float cutout = radius + Math.Max(1f, size / 16f);
-                float centerX = bitmap.Width - radius;
-                float centerY = bitmap.Height - radius;
+                float centerX = dotLeft + radius;
+                float centerY = dotTop + radius;
                 for (int y = 0; y < bitmap.Height; y++)
                 {
                     for (int x = 0; x < bitmap.Width; x++)
                     {
                         double distance = Math.Sqrt(Math.Pow(x + 0.5 - centerX, 2) + Math.Pow(y + 0.5 - centerY, 2));
+                        double fill = Math.Max(0, Math.Min(1, radius - distance + 0.5));
                         double keep = Math.Max(0, Math.Min(1, distance - cutout + 0.5));
-                        if (keep >= 1)
-                            continue;
-                        Color c = bitmap.GetPixel(x, y);
-                        bitmap.SetPixel(x, y, Color.FromArgb((int)(c.A * keep), c.R, c.G, c.B));
+                        if (fill > 0)
+                        {
+                            bitmap.SetPixel(x, y, Color.FromArgb((int)Math.Round(255 * fill), color));
+                        }
+                        else if (keep < 1)
+                        {
+                            Color c = bitmap.GetPixel(x, y);
+                            bitmap.SetPixel(x, y, Color.FromArgb((int)(c.A * keep), c.R, c.G, c.B));
+                        }
                     }
                 }
-                using (Graphics graphics = Graphics.FromImage(bitmap))
-                using (var brush = new SolidBrush(BadgeColor))
+                if (exclamation && size >= ErrorMarkMinSize)
                 {
-                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                    graphics.FillEllipse(brush, centerX - radius, centerY - radius, radius * 2, radius * 2);
+                    ErrorMark mark = ErrorMark.For(diameter);
+                    FillWhite(bitmap, dotLeft + mark.Left, dotTop + mark.Top, mark.Width, mark.Bar);
+                    FillWhite(bitmap, dotLeft + mark.Left, dotTop + mark.DotTop, mark.Width, mark.Width);
                 }
                 return bitmap.GetHicon();
             }
         }
 
+        private static void FillWhite(Bitmap bitmap, int left, int top, int width, int height)
+        {
+            for (int y = top; y < top + height; y++)
+            {
+                for (int x = left; x < left + width; x++)
+                    bitmap.SetPixel(x, y, Color.White);
+            }
+        }
+
         private void FreeBadges()
         {
-            if (_pausedBadged != IntPtr.Zero && _pausedBadged != _pausedIcon && _pausedBadged != _normalBadged)
-                NativeUi.DestroyIcon(_pausedBadged);
-            if (_normalBadged != IntPtr.Zero && _normalBadged != _normalIcon)
-                NativeUi.DestroyIcon(_normalBadged);
-            _pausedBadged = IntPtr.Zero;
-            _normalBadged = IntPtr.Zero;
+            foreach (IntPtr icon in _badged.Values)
+            {
+                if (icon != _normalIcon && icon != _pausedIcon)
+                    NativeUi.DestroyIcon(icon);
+            }
+            _badged.Clear();
         }
 
         private static IntPtr MakeGreyed(IntPtr icon)

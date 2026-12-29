@@ -37,7 +37,11 @@ namespace AutoTrigger.Core.Model
     {
         public const int CurrentSchemaVersion = 1;
         public const int DefaultFocusStabilityMs = 300;
+        public const int MinFocusStabilityMs = 0;
+        public const int MaxFocusStabilityMs = 5000;
         public const int DefaultStartPollMs = 500;
+        public const int MinStartPollMs = 50;
+        public const int MaxStartPollMs = 5000;
         public const int DefaultUpdateCheckHours = 4;
         public const int MinUpdateCheckHours = 1;
         public const int MaxUpdateCheckHours = 168;
@@ -60,6 +64,9 @@ namespace AutoTrigger.Core.Model
         public bool CheckForUpdates { get; set; } = true;
 
         public int UpdateCheckHours { get; set; } = DefaultUpdateCheckHours;
+
+        // The help sentences of the tooltips; a text cut by the layout still shows in full without them.
+        public bool ShowHelp { get; set; } = true;
 
         public bool MonitoringPaused { get; set; }
 
@@ -87,6 +94,7 @@ namespace AutoTrigger.Core.Model
             LogLevel = defaults.LogLevel;
             CheckForUpdates = defaults.CheckForUpdates;
             UpdateCheckHours = defaults.UpdateCheckHours;
+            ShowHelp = defaults.ShowHelp;
         }
 
         public Profile FindProfile(Guid id)
@@ -174,6 +182,13 @@ namespace AutoTrigger.Core.Model
 
         // An icon was imported for it (CustomIconStore): the lists and the desktop shortcut show that one.
         public bool CustomIcon { get; set; }
+
+        // Off for an application that is always open: the tray icon does not show it as open, and Current application
+        // on the Status page does not show its block. Its profiles run as usual.
+        public bool ShowAsOpen { get; set; } = true;
+
+        // The name shown: the one given, else the file name of its program.
+        public string DisplayName => string.IsNullOrWhiteSpace(Name) ? FileName : Name;
 
         public string FileName
         {

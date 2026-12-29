@@ -15,7 +15,7 @@ using ToggleSwitch = Wpf.Ui.Controls.ToggleSwitch;
 
 namespace AutoTrigger.Ui
 {
-    internal sealed class StatusPage : Grid
+    internal sealed partial class StatusPage : Grid
     {
         private const string Separator = " \u00B7 ";
         private const double AppsMinWidth = 400;
@@ -27,22 +27,16 @@ namespace AutoTrigger.Ui
         private readonly StackPanel _appList = new StackPanel();
         private readonly StateRow _hdr;
         private readonly StateRow _monitoring;
-        private readonly AppIconBox _currentIcon = new AppIconBox(40, 8);
-        private readonly TextBlock _currentName;
-        private readonly TextBlock _currentProfile;
-        private readonly TextBlock _profileLink;
-        private readonly Run _profileRun = new Run();
         private readonly Grid _shortcuts = new Grid();
         private readonly Grid _displays = new Grid();
         private readonly ColumnDefinition _appsColumn = new ColumnDefinition { Width = GridLength.Auto, MinWidth = AppsMinWidth, MaxWidth = AppsMaxWidth };
         private string _shownShortcuts;
         private string _shownDisplays;
-        private Guid _profileId;
         private Dictionary<Guid, AppEntry> _apps = new Dictionary<Guid, AppEntry>();
-        private Guid _shownApp = Guid.NewGuid();
-        private string _shownName;
-        private string _shownIcon;
         private string _shownList;
+        private readonly Dictionary<Guid, Action> _showState = new Dictionary<Guid, Action>();
+        private HashSet<Guid> _running = new HashSet<Guid>();
+        private HashSet<Guid> _errorIds = new HashSet<Guid>();
 
         public StatusPage(AppIcons icons)
         {
@@ -58,22 +52,15 @@ namespace AutoTrigger.Ui
             double stateWidth = states.Max(text => Kit.TextWidth(this, text, 14, FontWeights.Normal));
             _hdr.TextWidth = stateWidth;
             _monitoring.TextWidth = stateWidth;
-            _currentName = Res.Text(Texts.StatusNoApplication, 16);
-            _currentProfile = Res.Text(Texts.StatusNoProfile, 14);
-            _profileLink = Kit.Link(_profileRun, () =>
-            {
-                if (_profileId != Guid.Empty)
-                    ProfileClicked?.Invoke(_profileId);
-            });
 
             PageColumns.Fill(this,
                 _appsColumn,
                 new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = CardMinWidth + Spacing.Page },
                 PageColumns.Column(Texts.Applications, BuildApplicationsCard(), false),
-                PageColumns.Column(Texts.Monitoring, BuildStatusCards(), true));
+                PageColumns.Column(Texts.CurrentApplication, BuildStatusCards(), true));
             SizeChanged += (s, e) => FitApplicationsColumn();
 
-            ShowCurrent(null, null);
+            ShowCurrent(EngineSnapshot.Empty);
         }
 
         // The cards keep their minimum width, page margin included; in a narrow window the applications give way.
@@ -102,12 +89,13 @@ namespace AutoTrigger.Ui
         {
             var right = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
             Grid.SetIsSharedSizeScope(right, true);
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 7; i++)
                 right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            right.Children.Add(BuildMonitoringCard());
-            AddCard(right, 1, Texts.TabDisplays, BuildDisplaysCard());
-            AddCard(right, 3, Texts.KeyboardShortcuts, BuildShortcutsCard());
+            right.Children.Add(BuildCurrentCard());
+            AddCard(right, 1, Texts.Monitoring, BuildMonitoringCard());
+            AddCard(right, 3, Texts.TabDisplays, BuildDisplaysCard());
+            AddCard(right, 5, Texts.KeyboardShortcuts, BuildShortcutsCard());
             SetShortcuts(Array.Empty<Profile>());
             ShowDisplays(Array.Empty<MonitorInfo>());
             return right;
@@ -129,20 +117,7 @@ namespace AutoTrigger.Ui
             grid.ColumnDefinitions.Add(LabelColumn());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Spacing.Section) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var current = new StackPanel { Orientation = Orientation.Horizontal };
-            current.Children.Add(_currentIcon);
-            _currentName.Margin = Spacing.Left(Spacing.Medium);
-            current.Children.Add(_currentName);
-
-            _profileLink.Visibility = Visibility.Collapsed;
-            var profilePanel = new Grid();
-            profilePanel.Children.Add(_currentProfile);
-            profilePanel.Children.Add(_profileLink);
-
             AddRow(grid, 0, Res.Text(Texts.Status, 14, FontWeights.SemiBold), _monitoring.Panel);
-            AddRow(grid, 1, Res.Text(Texts.CurrentApplication, 14, FontWeights.SemiBold), current);
-            AddRow(grid, 2, Res.Text(Texts.CurrentProfile, 14, FontWeights.SemiBold), profilePanel);
             return Card(grid, Spacing.Panel);
         }
 
@@ -192,20 +167,28 @@ namespace AutoTrigger.Ui
         public event Action DisplaysClicked;
 
         // Only the applications with something to launch are listed, each with what its button runs.
-        public void SetApplications(IReadOnlyList<AppEntry> applications, IReadOnlyList<Profile> profiles)
+        public void SetApplications(AppSettings settings)
         {
+            List<AppEntry> applications = settings.Applications;
+            List<Profile> profiles = settings.Profiles;
+            _settings = settings;
             _apps = new Dictionary<Guid, AppEntry>();
             foreach (AppEntry app in applications)
             {
                 if (!_apps.ContainsKey(app.Id))
                     _apps[app.Id] = app;
             }
+            _profiles = new Dictionary<Guid, Profile>();
+            foreach (Profile profile in profiles)
+            {
+                if (!_profiles.ContainsKey(profile.Id))
+                    _profiles[profile.Id] = profile;
+            }
+            // Names, profiles, Show as running and imported icons show at once, not at the next start.
+            RebuildCurrent();
             var lines = applications.Where(a => a.Launch != LaunchKind.None)
                 .Select(a => new KeyValuePair<AppEntry, string>(a, LaunchCaption(a, profiles)))
                 .ToList();
-            // An icon imported for the application in front shows at once, not at its next start.
-            if (_apps.TryGetValue(_shownApp, out AppEntry current) && _icons.Custom.Existing(current) != _shownIcon)
-                ShowCurrent(current, _shownName);
             // The imported icon is part of it: a new one has a new file name.
             string shown = applications.Count + "\n" + string.Join("\n",
                 lines.Select(l => l.Key.Id + "|" + l.Key.Name + "|" + l.Key.Path + "|" + l.Key.Enabled + "|" + l.Value
@@ -214,6 +197,7 @@ namespace AutoTrigger.Ui
                 return;
             _shownList = shown;
             _appList.Children.Clear();
+            _showState.Clear();
             if (lines.Count == 0)
             {
                 var empty = Res.Text(applications.Count == 0 ? Texts.NoApplicationsYet : Texts.StatusNoApplication);
@@ -231,8 +215,6 @@ namespace AutoTrigger.Ui
             app.Launch == LaunchKind.Profile
                 ? Texts.Profile + Separator + ActionText.ProfileName(profiles.FirstOrDefault(p => p.Id == app.LaunchProfileId)?.Name)
                 : Texts.Program + Separator + app.FileName;
-
-        private static string DisplayName(AppEntry app) => string.IsNullOrWhiteSpace(app.Name) ? app.FileName : app.Name;
 
         // Active displays only, the primary one first; it is named so only when there are several.
         public void ShowDisplays(IReadOnlyList<MonitorInfo> monitors)
@@ -305,20 +287,16 @@ namespace AutoTrigger.Ui
 
         public void ShowEngine(EngineSnapshot snapshot)
         {
+            var running = new HashSet<Guid>(snapshot.Apps.Where(a => a.Running).Select(a => a.Id));
+            if (!running.SetEquals(_running))
+            {
+                _running = running;
+                ShowStates();
+            }
+
             bool on = snapshot.Monitoring && !snapshot.Paused;
             _monitoring.Show(on, on ? Texts.StatusMonitoringOn : Texts.StatusMonitoringOff, true);
-
-            _apps.TryGetValue(snapshot.CurrentAppId, out AppEntry app);
-            if (snapshot.CurrentAppId != _shownApp)
-            {
-                _shownApp = snapshot.CurrentAppId;
-                ShowCurrent(app, snapshot.CurrentAppName);
-            }
-            _profileId = snapshot.CurrentProfileId;
-            bool hasProfile = snapshot.CurrentProfileId != Guid.Empty;
-            _profileRun.Text = hasProfile ? ActionText.ProfileName(snapshot.CurrentProfileName) : string.Empty;
-            _profileLink.Visibility = hasProfile ? Visibility.Visible : Visibility.Collapsed;
-            _currentProfile.Visibility = hasProfile ? Visibility.Collapsed : Visibility.Visible;
+            ShowCurrent(snapshot);
         }
 
         public void ShowHdr(HdrState hdr, bool changing)
@@ -329,37 +307,14 @@ namespace AutoTrigger.Ui
                 _hdr.Show(hdr.On, hdr.On ? Texts.StatusHdrOn : Texts.StatusHdrOff, !changing);
         }
 
-        private void ShowCurrent(AppEntry app, string name)
-        {
-            _shownName = name;
-            _shownIcon = _icons.Custom.Existing(app);
-            if (app == null && string.IsNullOrEmpty(name))
-            {
-                _currentIcon.Visibility = Visibility.Collapsed;
-                _currentName.Margin = new Thickness(0);
-                _currentName.Text = Texts.StatusNoApplication;
-                _currentName.FontSize = 14;
-                _currentName.SetResourceReference(TextBlock.ForegroundProperty, Res.TextPrimary);
-                return;
-            }
-            _currentIcon.Visibility = Visibility.Visible;
-            _currentName.Margin = Spacing.Left(Spacing.Medium);
-            _currentName.Text = name ?? app.Name;
-            _currentName.FontSize = 16;
-            _currentName.SetResourceReference(TextBlock.ForegroundProperty, Res.TextPrimary);
-            _currentIcon.ShowInitials(name ?? app?.Name);
-            if (app != null)
-                _icons.Get(app, image => { if (_shownApp == app.Id) _currentIcon.ShowImage(image); });
-        }
-
         private Border AppRow(AppEntry app, string caption)
         {
             var icon = new AppIconBox(40, 8);
-            icon.ShowInitials(app.Name);
+            icon.ShowInitials(app.DisplayName);
             _icons.Get(app, icon.ShowImage);
 
             var name = new StackPanel { Margin = new Thickness(Spacing.Medium, 0, Spacing.Medium, 0), VerticalAlignment = VerticalAlignment.Center };
-            name.Children.Add(Res.Text(DisplayName(app)));
+            name.Children.Add(Res.Text(app.DisplayName));
             TextBlock launches = Res.Text(caption, 12, null, Res.TextSecondary);
             launches.Margin = Spacing.Top(2);
             name.Children.Add(launches);
@@ -371,8 +326,12 @@ namespace AutoTrigger.Ui
             }
 
             var launch = new LaunchButton();
-            AutomationProperties.SetName(launch, Texts.Launch + " " + app.Name);
+            AutomationProperties.SetName(launch, Texts.Launch + " " + app.DisplayName);
             launch.Click += (s, e) => LaunchRequested?.Invoke(app);
+            Action showState = () => AutomationProperties.SetItemStatus(launch,
+                icon.ShowState(_running.Contains(app.Id), _errorIds.Contains(app.Id), app.DisplayName));
+            _showState[app.Id] = showState;
+            showState();
 
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

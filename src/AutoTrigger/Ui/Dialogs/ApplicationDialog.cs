@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using AutoTrigger.Core.Engine;
@@ -17,6 +18,8 @@ namespace AutoTrigger.Ui
 {
     internal sealed class ApplicationDialog : FormDialog
     {
+        private const int SaveWaitMs = 500;
+
         private readonly AppSettings _settings;
         private readonly AppEntry _existing;
         private readonly AppIcons _icons;
@@ -26,6 +29,7 @@ namespace AutoTrigger.Ui
         private readonly RadioButton _byPath;
         private readonly RadioButton _byName;
         private readonly ToggleSwitch _waitForReopen;
+        private readonly ToggleSwitch _showAsOpen;
         private readonly TextBlock _error = ErrorLine();
         private readonly TextBlock _iconError = ErrorLine();
         private readonly TextBlock _iconHint;
@@ -35,6 +39,8 @@ namespace AutoTrigger.Ui
         private string _autoName = string.Empty;
         private string _iconPath = string.Empty;
         private int _reopenWaitSec;
+        private string _programPath;
+        private Task<ProgramInfo> _program;
 
         // Kept here until Save, so that Cancel leaves the icon as it was.
         private byte[] _pendingIcon;
@@ -85,7 +91,7 @@ namespace AutoTrigger.Ui
                 ProgramChanged();
             };
             program.Children.Add(running);
-            Body.Children.Add(Kit.Field(Texts.Program, program));
+            Body.Children.Add(Kit.Field(Texts.Program, program, named: _path));
 
             _name = Kit.TextField(existing?.Name ?? string.Empty, null, Texts.NameFromProgram);
             Body.Children.Add(Kit.Field(Texts.DisplayName, _name));
@@ -123,7 +129,7 @@ namespace AutoTrigger.Ui
             var recognize = new StackPanel { Orientation = Orientation.Horizontal };
             recognize.Children.Add(_byPath);
             recognize.Children.Add(_byName);
-            Body.Children.Add(Kit.Field(Texts.RecognizeBy, recognize));
+            Body.Children.Add(Kit.Field(Texts.RecognizeBy, recognize, help: Texts.HelpRecognizeBy));
 
             // The seconds stay in place while the switch is off, so the dialog does not change size.
             _reopenWaitSec = existing?.ReopenWaitSec ?? AppEntry.DefaultReopenWaitSec;
@@ -150,15 +156,18 @@ namespace AutoTrigger.Ui
 
             ComboBox profile = Kit.WithScrollBar(Kit.Combo(Kit.ProfileChoices(settings), _profileId, id => _profileId = id));
             profile.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Body.Children.Add(Kit.Field(Texts.Profile, profile));
+            Body.Children.Add(Kit.Field(Texts.Profile, profile, help: Texts.HelpProfile));
 
             _launch = existing == null ? LaunchChoices.None : LaunchChoices.KeyOf(existing);
             ComboBox launch = Kit.WithScrollBar(Kit.Combo(LaunchChoices.For(settings), _launch, key => _launch = key));
             launch.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Body.Children.Add(Kit.Field(Texts.LaunchButton, launch));
+            Body.Children.Add(Kit.Field(Texts.LaunchButton, launch, help: Texts.HelpLaunchButton));
+
+            _showAsOpen = Kit.Switch(existing == null || existing.ShowAsOpen, _ => { }, Texts.ShowAsOpen);
+            Body.Children.Add(Kit.Field(Texts.ShowAsOpen, _showAsOpen, help: Texts.HelpShowAsOpen));
             Body.Children.Add(_error);
 
-            _icon.ShowInitials(existing?.Name);
+            _icon.ShowInitials(existing?.DisplayName);
             ShowIcon();
             _removeIcon.IsEnabled = UsesImportedIcon;
             Loaded += (s, e) => _path.Focus();
@@ -172,11 +181,46 @@ namespace AutoTrigger.Ui
             ShowIcon();
             if (path.Length == 0)
                 return;
-            if (_name.Text.Trim().Length == 0 || _name.Text == _autoName)
+            ReadProgram(path).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() =>
             {
-                _autoName = SuggestedName(path);
-                _name.Text = _autoName;
+                if (t.Status != TaskStatus.RanToCompletion || ActionExecutor.ExpandPath(_path.Text) != path)
+                    return;
+                if (_name.Text.Trim().Length == 0 || _name.Text == _autoName)
+                {
+                    _autoName = t.Result.Name;
+                    _name.Text = _autoName;
+                }
+            })), TaskScheduler.Default);
+        }
+
+        private sealed class ProgramInfo
+        {
+            public bool Exists;
+            public string Name;
+        }
+
+        // A typed path can be on a network share that does not answer: the file is read off the UI thread, once per path.
+        private Task<ProgramInfo> ReadProgram(string path)
+        {
+            if (_program == null || _programPath != path)
+            {
+                _programPath = path;
+                _program = Task.Run(() => new ProgramInfo { Exists = File.Exists(path), Name = SuggestedName(path) });
             }
+            return _program;
+        }
+
+        // Saving waits a moment for that reading, enough for a local file; a share that does not answer is not waited for.
+        // A file found missing is looked for again, as it may have been copied there since.
+        private ProgramInfo KnownProgram(string path)
+        {
+            Task<ProgramInfo> read = ReadProgram(path);
+            if (read.Status == TaskStatus.RanToCompletion && !read.Result.Exists)
+            {
+                _program = null;
+                read = ReadProgram(path);
+            }
+            return Task.WaitAny(new Task[] { read }, SaveWaitMs) == 0 && read.Status == TaskStatus.RanToCompletion ? read.Result : null;
         }
 
         private bool UsesImportedIcon => _pendingIcon != null || (!_iconRemoved && _icons.Custom.Existing(_existing) != null);
@@ -262,6 +306,7 @@ namespace AutoTrigger.Ui
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
             {
+                // A file Windows cannot read gets the name of its file, as one without a description.
             }
             return SafeName(path);
         }
@@ -287,14 +332,15 @@ namespace AutoTrigger.Ui
                 return false;
             }
             bool pathChanged = _existing == null || !PathMatcher.SamePath(_existing.Path, path);
-            if (pathChanged && !File.Exists(path))
+            ProgramInfo program = KnownProgram(path);
+            if (pathChanged && program != null && !program.Exists)
             {
                 ShowError(_error, Texts.ErrorFileMissing);
                 return false;
             }
             string name = _name.Text.Trim();
             if (name.Length == 0)
-                name = SuggestedName(path);
+                name = program?.Name ?? SafeName(path);
 
             AppEntry entry = _existing ?? new AppEntry();
             if (!SaveIcon(entry))
@@ -304,6 +350,7 @@ namespace AutoTrigger.Ui
             entry.MatchByFileName = _byName.IsChecked == true;
             entry.WaitForReopen = _waitForReopen.IsChecked == true;
             entry.ReopenWaitSec = _reopenWaitSec;
+            entry.ShowAsOpen = _showAsOpen.IsChecked == true;
             entry.ProfileId = _profileId;
             LaunchChoices.Apply(entry, _launch);
             Result = entry;

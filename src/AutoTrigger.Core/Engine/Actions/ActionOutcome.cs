@@ -22,6 +22,9 @@ namespace AutoTrigger.Core.Engine
 
         public Task ProgramExited { get; private set; }
 
+        // Stopped because its profile run was cancelled; the run logs its own reason for it.
+        public bool ByRun { get; private set; }
+
         public static ActionOutcome Success(string message, Task programExited = null) =>
             new ActionOutcome { Result = ActionResult.Succeeded, Message = message, ProgramExited = programExited };
 
@@ -33,5 +36,8 @@ namespace AutoTrigger.Core.Engine
             new ActionOutcome { Result = ActionResult.Skipped, Message = message, Quiet = true };
 
         public static ActionOutcome Cancel(string message) => new ActionOutcome { Result = ActionResult.Cancelled, Message = message };
+
+        public static ActionOutcome CancelledByRun() =>
+            new ActionOutcome { Result = ActionResult.Cancelled, Message = "its profile run was cancelled", ByRun = true };
     }
 }

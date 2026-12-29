@@ -93,7 +93,7 @@ namespace AutoTrigger.Ui
             {
                 Settings.CloseToTray = on;
                 _settings.Commit();
-            }, Texts.CloseToTray), true));
+            }, Texts.CloseToTray), true, Texts.HelpCloseToTray));
 
             list.Children.Add(Line(Texts.Theme, Kit.Combo(Themes, Settings.Theme, mode =>
             {
@@ -103,6 +103,14 @@ namespace AutoTrigger.Ui
             }), true));
 
             AddLanguageLines(list);
+
+            list.Children.Add(Line(Texts.ShowHelp, Kit.Switch(Settings.ShowHelp, on =>
+            {
+                Settings.ShowHelp = on;
+                Help.Shown = on;
+                _settings.Commit();
+            }, Texts.ShowHelp), true));
+
             AddUpdateLines(list);
             return list;
         }
@@ -111,17 +119,19 @@ namespace AutoTrigger.Ui
         {
             var list = new StackPanel();
 
-            list.Children.Add(NumberLine(Texts.MinimumFocusTime, Settings.FocusStabilityMs, 0, 5000, Texts.Milliseconds, v =>
+            list.Children.Add(NumberLine(Texts.MinimumFocusTime, Settings.FocusStabilityMs, AppSettings.MinFocusStabilityMs,
+                AppSettings.MaxFocusStabilityMs, Texts.Milliseconds, v =>
             {
                 Settings.FocusStabilityMs = v;
                 _settings.Commit();
-            }, true));
+            }, true, Texts.HelpMinimumFocusTime));
 
-            list.Children.Add(NumberLine(Texts.StartDetectionInterval, Settings.StartPollMs, 50, 5000, Texts.Milliseconds, v =>
+            list.Children.Add(NumberLine(Texts.StartDetectionInterval, Settings.StartPollMs, AppSettings.MinStartPollMs,
+                AppSettings.MaxStartPollMs, Texts.Milliseconds, v =>
             {
                 Settings.StartPollMs = v;
                 _settings.Commit();
-            }, true));
+            }, true, Texts.HelpStartDetectionInterval));
 
             list.Children.Add(Line(Texts.LogLevel, Kit.Combo(LogLevels, Settings.LogLevel, level =>
             {
@@ -129,7 +139,7 @@ namespace AutoTrigger.Ui
                 Log.Level = level;
                 Log.Info("Log level: " + Log.LevelToText(level));
                 _settings.Commit();
-            }), true));
+            }), true, Texts.HelpLogLevel));
 
             var openLog = Kit.Button(Texts.OpenLog);
             openLog.Click += (s, e) => _openLog();
@@ -137,11 +147,11 @@ namespace AutoTrigger.Ui
 
             var import = Kit.Button(Texts.Import);
             import.Click += (s, e) => _importFromAutoActions();
-            list.Children.Add(Line(Texts.ImportFromAutoActions, import, true));
+            list.Children.Add(Line(Texts.ImportFromAutoActions, import, true, Texts.HelpImportFromAutoActions));
 
             var reset = Kit.Button(Texts.Reset);
             reset.Click += (s, e) => ResetToDefaults();
-            list.Children.Add(Line(Texts.ResetToDefaults, reset, false));
+            list.Children.Add(Line(Texts.ResetToDefaults, reset, false, Texts.HelpResetToDefaults));
             return list;
         }
 
@@ -150,14 +160,17 @@ namespace AutoTrigger.Ui
             Log.Info("Settings reset to defaults");
             Settings.ResetPreferences();
             Log.Level = Settings.LogLevel;
+            Help.Shown = Settings.ShowHelp;
             ThemeController.Apply(Settings.Theme);
             _settings.Commit();
             OnShown();
         }
 
-        private static Grid Line(string text, FrameworkElement control, bool separator)
+        private static Grid Line(string text, FrameworkElement control, bool separator, string help = null)
         {
             var grid = new Grid { MinHeight = 56 };
+            if (help != null)
+                Help.Attach(grid, help, control);
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -238,11 +251,12 @@ namespace AutoTrigger.Ui
                 Settings.CheckForUpdates = on;
                 interval.IsEnabled = on;
                 _settings.Commit();
-            }, Texts.CheckForUpdates), false));
+            }, Texts.CheckForUpdates), false, Texts.HelpCheckForUpdates));
             list.Children.Add(interval);
         }
 
-        private static StackPanel NumberLine(string text, int value, int min, int max, string unit, Action<int> commit, bool separator)
+        private static StackPanel NumberLine(string text, int value, int min, int max, string unit, Action<int> commit, bool separator,
+            string help = null)
         {
             var panel = new StackPanel();
             TextBlock label = Res.Text(text);
@@ -258,6 +272,8 @@ namespace AutoTrigger.Ui
             panel.Children.Add(row);
             if (separator)
                 panel.Children.Add(Kit.Separator(new Thickness(0)));
+            if (help != null)
+                Help.Attach(panel, help, box);
             return panel;
         }
     }

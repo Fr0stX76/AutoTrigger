@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 using AutoTrigger.Core.Engine;
 using AutoTrigger.Core.Logging;
 
@@ -7,6 +8,8 @@ namespace AutoTrigger.Core.Platform
     public sealed class ForegroundWatcher : IForegroundSource, IDisposable
     {
         private const string StoreAppFrameClass = "ApplicationFrameWindow";
+
+        private static int _notifications;
 
         private readonly NativeMethods.WinEventProc _callback;
         private IntPtr _hook;
@@ -21,6 +24,9 @@ namespace AutoTrigger.Core.Platform
         }
 
         public event Action Changed;
+
+        // Bring to front reads this to see whether Windows announced the change it asked for.
+        public static int Notifications => Volatile.Read(ref _notifications);
 
         public int GetForegroundProcessId()
         {
@@ -59,6 +65,7 @@ namespace AutoTrigger.Core.Platform
 
         private void OnWinEvent(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
         {
+            _ = Interlocked.Increment(ref _notifications);
             try
             {
                 Changed?.Invoke();

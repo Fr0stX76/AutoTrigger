@@ -27,6 +27,10 @@ namespace AutoTrigger.Ui
             private const double BadgeSize = 18;
             private const double ActionButtonSize = 24;
             private const double MarkerWidth = 3;
+            private const double EventIconSize = 16;
+            private const double TypeIconSize = 16;
+            private const int VkLeft = 0x25;
+            private const int VkRight = 0x27;
 
             private readonly StackPanel _cards = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 0) };
             private readonly Grid _dropArea = new Grid { Background = Brushes.Transparent, AllowDrop = true };
@@ -41,6 +45,7 @@ namespace AutoTrigger.Ui
             };
             private readonly ScrollViewer _scroller;
             private readonly TextBlock _count;
+            private readonly Dictionary<ProfileAction, ButtonBase> _editButtons = new Dictionary<ProfileAction, ButtonBase>();
 
             public EventRow(ProfilesPage page, Profile profile, EventKind kind)
             {
@@ -48,11 +53,20 @@ namespace AutoTrigger.Ui
                 _profile = profile;
                 _kind = kind;
 
+                var name = new StackPanel { Orientation = Orientation.Horizontal };
+                FrameworkElement icon = Kit.Symbol(ActionText.EventIcon(kind), EventIconSize, Res.AccentFill);
+                icon.Margin = Spacing.Right(Spacing.Small);
+                name.Children.Add(icon);
+                name.Children.Add(Res.Text(ActionText.EventName(kind)));
                 var label = new StackPanel();
-                label.Children.Add(Res.Text(ActionText.EventName(kind)));
+                label.Children.Add(name);
                 _count = Kit.Caption(string.Empty);
+                _count.Margin = Spacing.Left(EventIconSize + Spacing.Small);
                 label.Children.Add(_count);
                 Label = new Border { Padding = new Thickness(0, 10, 0, 0), Child = label };
+                string help = ActionText.EventHelp(kind);
+                if (help != null)
+                    Help.Attach(Label, help);
 
                 ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -105,6 +119,7 @@ namespace AutoTrigger.Ui
             private void Rebuild()
             {
                 _cards.Children.Clear();
+                _editButtons.Clear();
                 _count.Text = ActionText.Count(Actions.Count);
                 if (Actions.Count == 0)
                 {
@@ -208,6 +223,7 @@ namespace AutoTrigger.Ui
 
                 card.Child = grid;
                 EnableDrag(card, action);
+                EnableMove(card, action, index);
                 return card;
             }
 
@@ -216,14 +232,25 @@ namespace AutoTrigger.Ui
             {
                 var title = new Grid();
                 title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 title.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 title.Children.Add(PositionBadge(index));
 
+                string brush = issue != null ? Res.Critical : Res.TextPrimary;
+                Wpf.Ui.Controls.SymbolRegular? symbol = ActionText.TypeIcon(action);
+                if (symbol != null)
+                {
+                    FrameworkElement icon = Kit.Symbol(symbol.Value, TypeIconSize, brush);
+                    icon.Margin = Spacing.Left(Spacing.Small);
+                    Grid.SetColumn(icon, 1);
+                    title.Children.Add(icon);
+                }
+
                 string typeText = issue != null ? IssueText(issue.Kind) : ActionText.TypeName(action);
-                TextBlock type = Res.Text(typeText, 12, null, issue != null ? Res.Critical : Res.TextPrimary);
+                TextBlock type = Res.Text(typeText, 12, null, brush);
                 type.Margin = Spacing.Left(Spacing.Small);
                 type.VerticalAlignment = VerticalAlignment.Center;
-                Grid.SetColumn(type, 1);
+                Grid.SetColumn(type, 2);
                 title.Children.Add(type);
                 return title;
             }
@@ -239,6 +266,7 @@ namespace AutoTrigger.Ui
                 var edit = Kit.IconButton(Kit.IconPencil, Texts.EditAction, ActionButtonSize, true, 12);
                 edit.VerticalAlignment = VerticalAlignment.Center;
                 edit.Click += (s, e) => Edit(action, index + 1);
+                _editButtons[action] = edit;
                 Grid.SetColumn(edit, 1);
                 footer.Children.Add(edit);
 
@@ -296,6 +324,7 @@ namespace AutoTrigger.Ui
                 System.Windows.Automation.AutomationProperties.SetName(box, Texts.Delay);
                 row.Children.Add(box);
                 row.Children.Add(Kit.Caption(Texts.Seconds));
+                Help.Attach(row, Texts.HelpDelay, box);
                 return row;
             }
 
@@ -329,6 +358,56 @@ namespace AutoTrigger.Ui
                         HideMarker();
                     }
                 };
+            }
+
+            // Without a mouse, the menu of the card or Alt+Left and Alt+Right from anywhere in it move the action.
+            private void EnableMove(Border card, ProfileAction action, int index)
+            {
+                var left = new MenuItem
+                {
+                    Header = Texts.MoveLeft,
+                    InputGestureText = KeyNames.Readable(new KeyCombination { Alt = true, Key = VkLeft }),
+                    IsEnabled = index > 0,
+                };
+                left.Click += (s, e) => Move(action, -1);
+                var right = new MenuItem
+                {
+                    Header = Texts.MoveRight,
+                    InputGestureText = KeyNames.Readable(new KeyCombination { Alt = true, Key = VkRight }),
+                    IsEnabled = index < Actions.Count - 1,
+                };
+                right.Click += (s, e) => Move(action, 1);
+                card.ContextMenu = new ContextMenu { Items = { left, right } };
+                card.PreviewKeyDown += (s, e) =>
+                {
+                    if (e.Key != Key.System || Keyboard.Modifiers != ModifierKeys.Alt)
+                        return;
+                    int step = e.SystemKey == Key.Left ? -1 : e.SystemKey == Key.Right ? 1 : 0;
+                    if (step == 0)
+                        return;
+                    e.Handled = true;
+                    Move(action, step);
+                };
+            }
+
+            // The cards are built again; the focus goes to the moved one, so that the keys can move it further. Taking
+            // the focus first saves a delay being typed in the card, as leaving its box does.
+            private void Move(ProfileAction action, int step)
+            {
+                int from = Actions.IndexOf(action);
+                int to = from + step;
+                if (from < 0 || to < 0 || to >= Actions.Count)
+                    return;
+                if (_editButtons.TryGetValue(action, out ButtonBase before))
+                    before.Focus();
+                Actions.RemoveAt(from);
+                Actions.Insert(to, action);
+                Changed();
+                if (_editButtons.TryGetValue(action, out ButtonBase after))
+                {
+                    after.Focus();
+                    after.BringIntoView();
+                }
             }
 
             private ProfileAction Dragged(DragEventArgs e) =>

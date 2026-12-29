@@ -17,6 +17,8 @@ namespace AutoTrigger
                 PipeOptions.Asynchronous, 0, 0, security);
         }
 
+        // An elevated AutoTrigger answers only programs that are elevated too: the user's own SID would let any
+        // program the user runs without elevation make it act with administrator rights.
         private static SecurityIdentifier AllowedSid()
         {
             using (WindowsIdentity user = WindowsIdentity.GetCurrent())

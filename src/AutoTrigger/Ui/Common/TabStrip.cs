@@ -1,7 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace AutoTrigger.Ui
@@ -26,6 +30,7 @@ namespace AutoTrigger.Ui
                 strip.Children.Add(tab);
             }
             Child = strip;
+            PreviewKeyDown += OnKeyDown;
         }
 
         public event Action<int> SelectionChanged;
@@ -41,6 +46,27 @@ namespace AutoTrigger.Ui
             SelectionChanged?.Invoke(index);
         }
 
+        // The arrows go from tab to tab, as in a tab control of Windows; Home and End go to the first and the last.
+        private void OnKeyDown(object sender, KeyEventArgs e)
+        {
+            int current = _tabs.FindIndex(t => t.IsKeyboardFocused);
+            if (current < 0 || Keyboard.Modifiers != ModifierKeys.None)
+                return;
+            int next;
+            switch (e.Key)
+            {
+                case Key.Left: next = current - 1; break;
+                case Key.Right: next = current + 1; break;
+                case Key.Home: next = 0; break;
+                case Key.End: next = _tabs.Count - 1; break;
+                default: return;
+            }
+            e.Handled = true;
+            Select(Math.Max(0, Math.Min(_tabs.Count - 1, next)));
+        }
+
+        protected override AutomationPeer OnCreateAutomationPeer() => new StripPeer(this);
+
         public void KeepFocusOnSelected()
         {
             if (_selected < 0)
@@ -50,12 +76,25 @@ namespace AutoTrigger.Ui
                 current.Focus();
         }
 
+        private sealed class StripPeer : FrameworkElementAutomationPeer
+        {
+            public StripPeer(TabStrip owner)
+                : base(owner)
+            {
+            }
+
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Tab;
+
+            protected override string GetClassNameCore() => nameof(TabStrip);
+        }
+
         private sealed class Tab : Button
         {
             private static readonly Style FocusStyle = Res.FocusOutline(new CornerRadius(4));
 
             private readonly TextBlock _label;
             private readonly Border _underline;
+            private bool _current;
 
             public Tab(string text)
             {
@@ -80,16 +119,58 @@ namespace AutoTrigger.Ui
                 grid.Children.Add(_underline);
                 Content = grid;
                 Template = BuildTemplate();
-                System.Windows.Automation.AutomationProperties.SetName(this, text);
+                AutomationProperties.SetName(this, text);
             }
 
+            // The tab shown is told to screen readers too, not only drawn.
             public bool IsCurrent
             {
+                get => _current;
                 set
                 {
+                    bool was = _current;
+                    _current = value;
                     _underline.Visibility = value ? Visibility.Visible : Visibility.Hidden;
                     _label.FontWeight = value ? FontWeights.SemiBold : FontWeights.Normal;
+                    if (was != value && UIElementAutomationPeer.FromElement(this) is TabPeer peer)
+                        peer.SelectionChanged(was, value);
                 }
+            }
+
+            protected override AutomationPeer OnCreateAutomationPeer() => new TabPeer(this);
+
+            private sealed class TabPeer : ButtonAutomationPeer, ISelectionItemProvider
+            {
+                public TabPeer(Tab owner)
+                    : base(owner)
+                {
+                }
+
+                private Tab Tab => (Tab)Owner;
+
+                public bool IsSelected => Tab.IsCurrent;
+
+                public IRawElementProviderSimple SelectionContainer => null;
+
+                public override object GetPattern(PatternInterface patternInterface) =>
+                    patternInterface == PatternInterface.SelectionItem ? this : base.GetPattern(patternInterface);
+
+                public void Select() => Tab.OnClick();
+
+                public void AddToSelection() => throw new InvalidOperationException("One tab is shown at a time.");
+
+                public void RemoveFromSelection() => throw new InvalidOperationException("One tab is shown at a time.");
+
+                public void SelectionChanged(bool was, bool now)
+                {
+                    RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, was, now);
+                    if (now)
+                        RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
+                }
+
+                protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.TabItem;
+
+                protected override string GetClassNameCore() => "TabItem";
             }
 
             private static ControlTemplate BuildTemplate()

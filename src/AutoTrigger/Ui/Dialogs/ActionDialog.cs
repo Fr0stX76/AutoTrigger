@@ -19,6 +19,7 @@ namespace AutoTrigger.Ui
     {
         private const string RunType = "run";
         private const string CloseType = "close";
+        private const string FrontType = "front";
         private const string ReferenceType = "reference";
         private const string DisplayType = "display";
         private const string WindowsType = "windows";
@@ -55,6 +56,10 @@ namespace AutoTrigger.Ui
         private Grid _forceAfterRow;
         private int _forceAfterValue;
 
+        private UiTextBox _frontTarget;
+        private int _afterStartValue;
+        private int _waitValue;
+
         private ComboBox _reference;
         private Guid _referenceId;
 
@@ -74,6 +79,7 @@ namespace AutoTrigger.Ui
 
             _type = original is RunProgramAction ? RunType
                 : original is CloseProgramAction ? CloseType
+                : original is BringToFrontAction ? FrontType
                 : original is IncludeProfileAction ? ReferenceType
                 : original is WindowsSettingsAction ? WindowsType
                 : original is PressHotkeyAction ? HotkeyType
@@ -84,6 +90,7 @@ namespace AutoTrigger.Ui
                 new KeyValuePair<string, string>(WindowsType, Texts.TypeWindowsSettings),
                 new KeyValuePair<string, string>(RunType, Texts.TypeRunProgram),
                 new KeyValuePair<string, string>(CloseType, Texts.TypeCloseProgram),
+                new KeyValuePair<string, string>(FrontType, Texts.TypeBringToFront),
                 new KeyValuePair<string, string>(HotkeyType, Texts.TypeHotkey),
                 new KeyValuePair<string, string>(ReferenceType, Texts.TypeReferenceProfile),
             };
@@ -106,6 +113,7 @@ namespace AutoTrigger.Ui
 
             BuildRun(original as RunProgramAction ?? new RunProgramAction());
             BuildClose(original as CloseProgramAction ?? new CloseProgramAction());
+            BuildFront(original as BringToFrontAction ?? new BringToFrontAction());
             BuildReference(original as IncludeProfileAction);
             ShowPanel();
         }
@@ -120,16 +128,19 @@ namespace AutoTrigger.Ui
 
         private StackPanel _runPanel;
         private StackPanel _closePanel;
+        private StackPanel _frontPanel;
         private StackPanel _referencePanel;
 
         private void ShowPanel()
         {
             ShowError(_error, null);
-            _nameField.Visibility = _type == RunType || _type == CloseType || _type == HotkeyType ? Visibility.Visible : Visibility.Collapsed;
+            _nameField.Visibility = _type == RunType || _type == CloseType || _type == FrontType || _type == HotkeyType
+                ? Visibility.Visible : Visibility.Collapsed;
             switch (_type)
             {
                 case RunType: _panelHost.Child = _runPanel; break;
                 case CloseType: _panelHost.Child = _closePanel; break;
+                case FrontType: _panelHost.Child = _frontPanel; break;
                 case ReferenceType: _panelHost.Child = _referencePanel; break;
                 case WindowsType:
                     if (_windowsPanel == null)
@@ -153,7 +164,7 @@ namespace AutoTrigger.Ui
         {
             _runPanel = new StackPanel();
             _runPath = Kit.TextField(run.Path, null, Texts.ChooseProgramFile);
-            _runPanel.Children.Add(Kit.Field(Texts.Program, WithRunning(_runPath, false)));
+            _runPanel.Children.Add(Kit.Field(Texts.Program, WithRunning(_runPath, false), named: _runPath));
             _runArguments = Kit.TextField(run.Arguments, null, Texts.ArgumentsNone);
             _runPanel.Children.Add(Kit.Field(Texts.Arguments, _runArguments));
             _argumentsWarning = Kit.Wrapped(Texts.SkipIfRunningArguments, 12, Res.TextSecondary);
@@ -162,7 +173,7 @@ namespace AutoTrigger.Ui
             _runPanel.Children.Add(Kit.Separator(Spacing.Top(Spacing.Field)));
 
             _hide = Kit.Switch(run.HideConsole, _ => { }, Texts.HideConsoleWindow);
-            _hideRow = SwitchRow(Texts.HideConsoleWindow, _hide);
+            _hideRow = SwitchRow(Texts.HideConsoleWindow, _hide, Texts.HelpHideConsoleWindow);
             // Until the program is read, a saved switch is the best guess: it was only saved for a console program.
             _hideRow.Visibility = run.HideConsole ? Visibility.Visible : Visibility.Collapsed;
             _runPanel.Children.Add(_hideRow);
@@ -177,7 +188,7 @@ namespace AutoTrigger.Ui
             UpdateHide();
 
             _skip = Kit.Switch(run.SkipIfRunning, _ => UpdateSkip(), Texts.SkipIfRunning);
-            _skipRow = SwitchRow(Texts.SkipIfRunning, _skip);
+            _skipRow = SwitchRow(Texts.SkipIfRunning, _skip, Texts.HelpSkipIfRunning);
             _runPanel.Children.Add(_skipRow);
             _skipHint = Kit.Wrapped(Texts.SkipIfRunningHint, 12, Res.TextSecondary);
             _skipHint.Margin = Spacing.Top(Spacing.Tight);
@@ -188,9 +199,10 @@ namespace AutoTrigger.Ui
 
             _holdCapValue = run.HoldCapSec;
             _hold = Kit.Switch(run.HoldNext, on => UpdateHold(), Texts.HoldNext);
-            _runPanel.Children.Add(SwitchRow(Texts.HoldNext, _hold));
-            TextBox holdCap = Kit.NumberBox(run.HoldCapSec, 1, 3600, v => _holdCapValue = v, 72);
-            _holdCapRow = NumberRow(Res.Text(Texts.StopHoldingAfter), holdCap, Texts.Seconds);
+            _runPanel.Children.Add(SwitchRow(Texts.HoldNext, _hold, Texts.HelpHoldNext));
+            TextBox holdCap = Kit.NumberBox(run.HoldCapSec, RunProgramAction.MinHoldCapSec, RunProgramAction.MaxHoldCapSec,
+                v => _holdCapValue = v, 72);
+            _holdCapRow = NumberRow(Res.Text(Texts.StopHoldingAfter), holdCap, Texts.Seconds, Texts.HelpHoldNext);
             _runPanel.Children.Add(_holdCapRow);
             UpdateHold();
         }
@@ -233,14 +245,15 @@ namespace AutoTrigger.Ui
         {
             _closePanel = new StackPanel();
             _closeTarget = Kit.TextField(close.Target, null, Texts.CloseTargetHint);
-            _closePanel.Children.Add(Kit.Field(Texts.Program, WithRunning(_closeTarget, true)));
+            _closePanel.Children.Add(Kit.Field(Texts.Program, WithRunning(_closeTarget, true), named: _closeTarget));
             _closePanel.Children.Add(Kit.Separator(Spacing.Top(Spacing.Field)));
 
             _forceAfterValue = close.ForceAfterSec;
             _force = Kit.Switch(close.Force, on => UpdateForce(), Texts.ForceClose);
-            _closePanel.Children.Add(SwitchRow(Texts.ForceClose, _force));
-            TextBox forceAfter = Kit.NumberBox(close.ForceAfterSec, 0, 600, v => _forceAfterValue = v, 72);
-            _forceAfterRow = NumberRow(Res.Text(Texts.ForceAfter), forceAfter, Texts.Seconds);
+            _closePanel.Children.Add(SwitchRow(Texts.ForceClose, _force, Texts.HelpForceAfter));
+            TextBox forceAfter = Kit.NumberBox(close.ForceAfterSec, CloseProgramAction.MinForceAfterSec,
+                CloseProgramAction.MaxForceAfterSec, v => _forceAfterValue = v, 72);
+            _forceAfterRow = NumberRow(Res.Text(Texts.ForceAfter), forceAfter, Texts.Seconds, Texts.HelpForceAfter);
             _closePanel.Children.Add(_forceAfterRow);
             UpdateForce();
         }
@@ -248,6 +261,25 @@ namespace AutoTrigger.Ui
         private void UpdateForce()
         {
             _forceAfterRow.Visibility = _force.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BuildFront(BringToFrontAction front)
+        {
+            _frontPanel = new StackPanel();
+            _frontTarget = Kit.TextField(front.Target, null, Texts.CloseTargetHint);
+            _frontPanel.Children.Add(Kit.Field(Texts.Program, WithRunning(_frontTarget, true), named: _frontTarget));
+            _frontPanel.Children.Add(Kit.Separator(Spacing.Top(Spacing.Field)));
+
+            _afterStartValue = front.AfterStartSec;
+            TextBox afterStart = Kit.NumberBox(front.AfterStartSec, BringToFrontAction.MinAfterStartSec,
+                BringToFrontAction.MaxAfterStartSec, v => _afterStartValue = v, 72);
+            _frontPanel.Children.Add(NumberRow(Res.Text(Texts.AfterProgramStart), afterStart, Texts.Seconds,
+                Texts.HelpAfterProgramStart));
+
+            _waitValue = front.WaitSec;
+            TextBox wait = Kit.NumberBox(front.WaitSec, BringToFrontAction.MinWaitSec, BringToFrontAction.MaxWaitSec,
+                v => _waitValue = v, 72);
+            _frontPanel.Children.Add(NumberRow(Res.Text(Texts.WaitForWindow), wait, Texts.Seconds, Texts.HelpWaitForWindow));
         }
 
         private void BuildReference(IncludeProfileAction include)
@@ -269,7 +301,7 @@ namespace AutoTrigger.Ui
                 _referenceId = items[0].Key;
             _reference = Kit.WithScrollBar(Kit.Combo(items, _referenceId, id => _referenceId = id));
             _reference.HorizontalAlignment = HorizontalAlignment.Stretch;
-            _referencePanel.Children.Add(Kit.Field(Texts.Profile, _reference));
+            _referencePanel.Children.Add(Kit.Field(Texts.Profile, _reference, help: Texts.HelpReferenceProfile));
         }
 
         protected override bool TrySave()
@@ -291,6 +323,30 @@ namespace AutoTrigger.Ui
                         Target = target,
                         Force = _force.IsChecked == true,
                         ForceAfterSec = _forceAfterValue,
+                        DelayMs = delay,
+                    };
+                    return true;
+
+                case FrontType:
+                    MoveFocus();
+                    string front = _frontTarget.Text.Trim();
+                    if (front.Length == 0)
+                    {
+                        ShowError(_error, Texts.ErrorNoProgram);
+                        return false;
+                    }
+                    // The wait counts from the start of the action, so it cannot end before the program has run long enough.
+                    if (_waitValue < _afterStartValue)
+                    {
+                        ShowError(_error, Texts.ErrorWaitTooShort);
+                        return false;
+                    }
+                    Result = new BringToFrontAction
+                    {
+                        Name = _name.Text.Trim(),
+                        Target = front,
+                        AfterStartSec = _afterStartValue,
+                        WaitSec = _waitValue,
                         DelayMs = delay,
                     };
                     return true;
@@ -397,21 +453,16 @@ namespace AutoTrigger.Ui
                 CheckFileExists = true,
                 Filter = exeOnly ? ExeFilter : ProgramsFilter,
             };
-            try
-            {
-                string folder = ActionExecutor.ProgramFolder(ActionExecutor.ExpandPath(current ?? string.Empty));
-                if (folder != null)
-                    dialog.InitialDirectory = folder;
-            }
-            catch (ArgumentException)
-            {
-            }
+            string folder = ActionExecutor.ProgramFolder(ActionExecutor.ExpandPath(current ?? string.Empty));
+            if (folder != null)
+                dialog.InitialDirectory = folder;
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
 
-        private static Grid SwitchRow(string text, ToggleSwitch toggle)
+        private static Grid SwitchRow(string text, ToggleSwitch toggle, string help)
         {
             var grid = new Grid { Margin = Spacing.Top(Spacing.Field) };
+            Help.Attach(grid, help, toggle);
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             TextBlock label = Kit.Wrapped(text);
@@ -422,15 +473,17 @@ namespace AutoTrigger.Ui
             return grid;
         }
 
-        private static Grid NumberRow(TextBlock label, TextBox box, string unit)
+        private static Grid NumberRow(TextBlock label, TextBox box, string unit, string help)
         {
             var grid = new Grid { Margin = Spacing.Top(Spacing.Medium) };
+            Help.Attach(grid, help, box);
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.Children.Add(label);
             Grid.SetColumn(box, 1);
             grid.Children.Add(box);
+            Kit.LabelFor(box, label);
             TextBlock unitText = Kit.Caption(unit);
             unitText.Margin = Spacing.Left(Spacing.Medium);
             Grid.SetColumn(unitText, 2);

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using AutoTrigger.Core.Displays;
 using AutoTrigger.Core.Engine;
 using AutoTrigger.Core.Json;
@@ -165,6 +166,7 @@ namespace AutoTrigger.Tests
         public readonly List<string> Calls = new List<string>();
 
         public bool KeysHeld;
+        public ManualResetEventSlim Gate;
 
         public bool FrontWindowRunsAsAdmin(out string program)
         {
@@ -174,7 +176,11 @@ namespace AutoTrigger.Tests
 
         public bool WaitForHeldKeys(int timeoutMs) => !KeysHeld;
 
-        public void Press(KeyCombination keys, int holdMs) => Calls.Add(KeyNames.Combination(keys) + " held " + holdMs);
+        public void Press(KeyCombination keys, int holdMs)
+        {
+            Gate?.Wait();
+            Calls.Add(KeyNames.Combination(keys) + " held " + holdMs);
+        }
     }
 
     public static partial class Runner

@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace AutoTrigger.Ui
 {
@@ -22,6 +23,14 @@ namespace AutoTrigger.Ui
             body.TextWrapping = TextWrapping.Wrap;
             body.TextTrimming = TextTrimming.None;
             SetBody(body);
+            // Escape closes without a choice: the second button is not always a way out, as Licenses in About.
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Escape)
+                    return;
+                e.Handled = true;
+                Finish(DialogChoice.None);
+            };
 
             UIElement left = null;
             if (!string.IsNullOrEmpty(extra))
@@ -38,7 +47,6 @@ namespace AutoTrigger.Ui
                 return;
             }
             var second = FooterButton(secondary);
-            second.IsCancel = true;
             second.Click += (s, e) => Finish(DialogChoice.Secondary);
             SetFooter(left, second, first);
         }

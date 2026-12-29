@@ -105,6 +105,7 @@ namespace AutoTrigger.Core.Platform
             }
             catch (InvalidOperationException)
             {
+                // The program already exited: it is reported as opened, without a process to follow.
             }
 
             if (!followExit)
@@ -162,7 +163,7 @@ namespace AutoTrigger.Core.Platform
             });
 
         // Windows without an owner are main windows; dialogs and popups have one.
-        private static void TopWindows(Action<IntPtr, int, bool> each)
+        internal static void TopWindows(Action<IntPtr, int, bool> each)
         {
             NativeMethods.EnumWindowsProc callback = (hwnd, lParam) =>
             {
@@ -187,7 +188,7 @@ namespace AutoTrigger.Core.Platform
         }
 
         // Suspended Store apps keep cloaked windows. Windows on other virtual desktops are cloaked by the shell instead and still count.
-        private static bool IsCloakedByApp(IntPtr hwnd) =>
+        internal static bool IsCloakedByApp(IntPtr hwnd) =>
             NativeMethods.DwmGetWindowAttribute(hwnd, NativeMethods.DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0
             && (cloaked & NativeMethods.DWM_CLOAKED_APP) != 0;
 

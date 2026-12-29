@@ -213,6 +213,7 @@ namespace AutoTrigger
             }
             catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is PlatformNotSupportedException)
             {
+                // The client has already gone: there is nothing left to wait for.
             }
         }
 

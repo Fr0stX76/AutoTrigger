@@ -8,8 +8,6 @@ using AutoTrigger.Core.Engine;
 using AutoTrigger.Core.Logging;
 using AutoTrigger.Core.Model;
 using AutoTrigger.Core.Text;
-using UiButton = Wpf.Ui.Controls.Button;
-using UiControlAppearance = Wpf.Ui.Controls.ControlAppearance;
 
 namespace AutoTrigger.Ui
 {
@@ -29,7 +27,7 @@ namespace AutoTrigger.Ui
         private Guid _planId;
         private string _planName = string.Empty;
         private bool? _screenSaverOn;
-        private readonly List<UiButton> _screenSaverButtons = new List<UiButton>();
+        private readonly List<ChoiceButton> _screenSaverButtons = new List<ChoiceButton>();
 
         private void BuildWindows(WindowsSettingsAction windows)
         {
@@ -42,11 +40,11 @@ namespace AutoTrigger.Ui
             _planName = windows?.PlanName ?? string.Empty;
             _screenSaverOn = windows?.ScreenSaverOn;
 
-            _windowsPanel.Children.Add(Kit.Field(Texts.AudioOutputDevice, DeviceCombo(true)));
-            _windowsPanel.Children.Add(Kit.Field(Texts.AudioInputDevice, DeviceCombo(false)));
+            _windowsPanel.Children.Add(Kit.Field(Texts.AudioOutputDevice, DeviceCombo(true), help: Texts.HelpAudioOutputDevice));
+            _windowsPanel.Children.Add(Kit.Field(Texts.AudioInputDevice, DeviceCombo(false), help: Texts.HelpAudioOutputDevice));
             _windowsPanel.Children.Add(Kit.Separator(Spacing.Top(Spacing.Field)));
             _windowsPanel.Children.Add(Kit.Field(Texts.PowerPlan, PlanCombo()));
-            _windowsPanel.Children.Add(Kit.Field(Texts.ScreenSaver, ScreenSaverRow()));
+            _windowsPanel.Children.Add(Kit.Field(Texts.ScreenSaver, ScreenSaverRow(), help: Texts.HelpScreenSaver));
         }
 
         private ComboBox DeviceCombo(bool playback)
@@ -166,7 +164,7 @@ namespace AutoTrigger.Ui
             })
             {
                 bool? value = choice.Key;
-                var button = new UiButton { Content = choice.Value, MinWidth = 96, Margin = Spacing.Right(Spacing.Small), Tag = value };
+                var button = new ChoiceButton { Content = choice.Value, MinWidth = 96, Margin = Spacing.Right(Spacing.Small), Tag = value };
                 button.Click += (s, e) =>
                 {
                     _screenSaverOn = value;
@@ -181,8 +179,8 @@ namespace AutoTrigger.Ui
 
         private void UpdateScreenSaverButtons()
         {
-            foreach (UiButton button in _screenSaverButtons)
-                button.Appearance = (bool?)button.Tag == _screenSaverOn ? UiControlAppearance.Primary : UiControlAppearance.Secondary;
+            foreach (ChoiceButton button in _screenSaverButtons)
+                button.IsChosen = (bool?)button.Tag == _screenSaverOn;
         }
 
         private bool TrySaveWindows(int delay)

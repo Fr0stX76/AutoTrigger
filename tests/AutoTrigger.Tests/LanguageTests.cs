@@ -147,6 +147,13 @@ namespace AutoTrigger.Tests
             Eq(string.Empty, SettingsJson.Read(JsonValue.Parse("{}"), new List<string>()).Language, "no language: Windows language");
             settings.ResetPreferences();
             Eq(string.Empty, settings.Language, "reset: Windows language");
+
+            Eq("fr-CA", Languages.UiCulture("fr", "fr-CA").Name, ".NET messages: the Windows variant of the language chosen");
+            Eq("fr", Languages.UiCulture("fr", "en-US").Name, ".NET messages: the language chosen");
+            Eq("en-US", Languages.UiCulture(Languages.English, "fr-CA").Name, ".NET messages: English chosen over French Windows");
+            Eq("en-GB", Languages.UiCulture(Languages.English, "en-GB").Name, ".NET messages: English Windows kept");
+            Eq("en-US", Languages.UiCulture(Languages.Pseudo, "fr-FR").Name, ".NET messages: English for the pseudo language");
+            Eq("zh-TW", Languages.UiCulture("zh-Hant", "zh-TW").Name, ".NET messages: Taiwan for Traditional Chinese");
         }
 
         private static void PseudoLanguage()

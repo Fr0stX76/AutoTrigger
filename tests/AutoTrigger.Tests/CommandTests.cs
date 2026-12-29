@@ -79,22 +79,22 @@ namespace AutoTrigger.Tests
             Check(launch.Kind == CommandKind.Launch && launch.AppId == game && !launch.RunsProfile, "/launch with an application id");
             Eq(game, Command.FromWire(launch.ToWire()).AppId, "application id kept through the pipe");
             Eq(CommandKind.Invalid, Command.Parse(new[] { "/launch" }).Kind, "/launch without an id");
-            Eq(CommandKind.Invalid, Command.Parse(new[] { "/launch", "Metroid", "Dread" }).Kind, "/launch with a name instead of an id");
+            Eq(CommandKind.Invalid, Command.Parse(new[] { "/launch", "Space", "Shooter" }).Kind, "/launch with a name instead of an id");
             Eq(CommandKind.Launch, Command.Parse(DesktopShortcut.LaunchArguments(game).Split(' ')).Kind, "the arguments of a desktop shortcut are a /launch command");
         }
 
         private static void DesktopShortcuts()
         {
             const string autoTrigger = "C:/Program Files/AutoTrigger/AutoTrigger.exe";
-            var game = new AppEntry { Name = "Metroid: Dread?", Path = "D:/Eden/eden.exe", Launch = LaunchKind.Profile, LaunchProfileId = Guid.NewGuid() };
+            var game = new AppEntry { Name = "Space Shooter: Deluxe?", Path = "D:/Games/Launcher/launcher.exe", Launch = LaunchKind.Profile, LaunchProfileId = Guid.NewGuid() };
             DesktopShortcut viaProfile = DesktopShortcut.For(game, autoTrigger);
-            Eq("Metroid Dread", viaProfile.Name, "characters Windows refuses are left out of the name");
+            Eq("Space Shooter Deluxe", viaProfile.Name, "characters Windows refuses are left out of the name");
             Eq(autoTrigger, viaProfile.Target, "a profile launch calls AutoTrigger");
             Eq(DesktopShortcut.LaunchArguments(game.Id), viaProfile.Arguments, "with /launch and the application id");
-            Eq("D:/Eden/eden.exe", viaProfile.IconPath, "with the icon of the program");
+            Eq("D:/Games/Launcher/launcher.exe", viaProfile.IconPath, "with the icon of the program");
             Check(viaProfile.IsSameAs("E:/Old/AutoTrigger.exe", " " + viaProfile.Arguments), "the same shortcut, from where AutoTrigger was before, is replaced");
             Check(!viaProfile.IsSameAs(autoTrigger, DesktopShortcut.LaunchArguments(Guid.NewGuid())), "a shortcut of another application is kept");
-            Check(!viaProfile.IsSameAs("D:/Eden/eden.exe", string.Empty), "a shortcut to the program itself is kept");
+            Check(!viaProfile.IsSameAs("D:/Games/Launcher/launcher.exe", string.Empty), "a shortcut to the program itself is kept");
 
             var tool = new AppEntry { Name = "  ", Path = "C:/Tools/tool.exe", Launch = LaunchKind.Program };
             DesktopShortcut direct = DesktopShortcut.For(tool, autoTrigger);
